@@ -47,7 +47,7 @@ N_BOOT <- 1000L # participant-bootstrap replicates
 SEED <- 1L      # random seed for the bootstrap
 ALPHA <- 0.05   # significance level for flagging primacy effects
 
-output_dir <- file.path(PATHS$results, "nonstationarity")
+output_dir <- file.path(PATHS$results, "nonstationarity", "between")
 ensure_dir(output_dir)
 
 message("Datasets:         ", paste(datasets, collapse = ", "))

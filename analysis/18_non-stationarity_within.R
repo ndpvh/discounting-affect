@@ -45,7 +45,7 @@ MIN_WINDOWS <- 10L  # minimum estimable windows for a participant trend
 MIN_PARTICIPANTS <- 5L # minimum participants to summarize a predictor
 ALPHA <- 0.05       # significance level for flagging a primacy effect
 
-output_dir <- file.path(PATHS$results, "nonstationarity")
+output_dir <- file.path(PATHS$results, "nonstationarity", "within")
 ensure_dir(output_dir)
 
 message("Datasets:         ", paste(datasets, collapse = ", "))
