@@ -234,7 +234,7 @@ for (dataset_name in datasets) {
       df$participant_id <- rep(seq_len(nrow(df) / block_size), each = block_size)
     }
 
-    # Keep participant-level counts for the coverage confidence intervals.
+    # Keep participant-level counts and values for coverage CIs and scatterplots.
     # Use exactly the same validity rule as summarize_group().
     valid <- is.finite(df$true) & is.finite(df$mean) &
       is.finite(df$q025) & is.finite(df$q975) & df$q025 <= df$q975
@@ -245,6 +245,7 @@ for (dataset_name in datasets) {
       participant_id = as.character(df$participant_id), family = family,
       category = ifelse(family == "moment", df$phenomenon, family),
       phenomenon = df$phenomenon,
+      variable = df$variables, observed = df$true, simulated = df$mean,
       n_evaluable = as.integer(valid), n_covered = as.integer(covered)
     )
 
@@ -600,6 +601,63 @@ for (name in names(figures)) {
   )
 }
 
+# Figure 5: observed versus mean simulated statistics. Keep each phenomenon
+# (including each lag and moment) separate so incompatible scales are not mixed.
+# Use the same evaluable pairs as the coverage analysis.
+plot_statistic_recovery <- function(df, plot_title) {
+  df <- df[df$n_evaluable == 1L & is.finite(df$observed) &
+    is.finite(df$simulated), ]
+  if (nrow(df) == 0L) return(NULL)
+
+  # Both axes have identical limits and units, so the diagonal represents
+  # perfect agreement in every panel. Limits are shared across models/datasets.
+  limits <- range(c(df$observed, df$simulated))
+  if (diff(limits) == 0) {
+    limits <- limits + c(-1, 1) * max(abs(limits[1]) * 0.05, 0.01)
+  }
+
+  ggplot2::ggplot(df, ggplot2::aes(x = observed, y = simulated)) +
+    ggplot2::geom_abline(slope = 1, intercept = 0, linetype = "dashed",
+      color = "grey50") +
+    ggplot2::geom_point(ggplot2::aes(color = variable), alpha = 0.35, size = 1.2) +
+    ggplot2::facet_grid(dataset ~ model) +
+    ggplot2::coord_equal(xlim = limits, ylim = limits) +
+    ggplot2::labs(
+      title = plot_title, x = "Observed statistic",
+      y = "Mean simulated statistic", color = "Variable"
+    ) + plot_theme
+}
+
+# Reuse the participant-level data already collected for the coverage CIs.
+scatter_dir <- file.path(figure_dir, "05_observed_vs_simulated")
+ensure_dir(scatter_dir)
+scatter_data <- participant_rows
+scatter_data$dataset <- factor(
+  scatter_data$dataset, levels = dataset_order,
+  labels = unname(dataset_labels[dataset_order])
+)
+scatter_data$model <- factor(
+  scatter_data$model, levels = model_order,
+  labels = unname(model_labels[model_order])
+)
+
+for (statistic in unique(scatter_data$phenomenon)) {
+  df <- scatter_data[scatter_data$phenomenon == statistic, ]
+  plot_title <- unname(category_labels[df$category[1]])
+  if (df$family[1] %in% c(
+    "autocorrelation", "residual_autocorrelation", "outcome_correlation"
+  )) {
+    plot_title <- paste0(plot_title, " (lag ", sub("^.*_", "", statistic), ")")
+  }
+  p <- plot_statistic_recovery(df, plot_title)
+  if (is.null(p)) next
+
+  ggplot2::ggsave(
+    filename = file.path(scatter_dir, paste0(statistic, ".jpeg")), plot = p,
+    width = 12, height = 16, units = "in", dpi = 300
+  )
+}
+
 notes <- c(
   "Absolute goodness-of-fit: reporting notes",
   "=========================================",
@@ -616,7 +674,9 @@ notes <- c(
   "A low bimodality coefficient fit does not, alone, demonstrate two distinct modes.",
   "Aggregate coverage intervals are pointwise 95% percentile bootstrap intervals",
    "from 10,000 participant resamples, stratified by dataset. All statistics",
-   "from a sampled participant are retained; undefined statistics are not evaluable."
+   "from a sampled participant are retained; undefined statistics are not evaluable.",
+  "Scatterplots compare observed statistics with their simulated means for evaluable pairs.",
+  "Each phenomenon and lag is plotted separately; the dashed line denotes equality."
 )
 writeLines(notes, file.path(summary_dir, "08_reporting_notes.txt"))
 cat("\nPublication figures written to: ", figure_dir, "\n", sep = "")
