@@ -558,6 +558,7 @@ results <- parallel::mclapply(
                 return(
                     simulated |>
                         dplyr::full_join(true) |>
+                        dplyr::mutate(participant_id = id) |>
                         suppressMessages()
                 )
             }
@@ -569,6 +570,9 @@ results <- parallel::mclapply(
         # Add a logical that checks whether the empirical values fall within the 
         # simulated 95%CI: The main check that we want to perform here.
         results$covered <- (results$true <= results$q975) & (results$true >= results$q025)
+
+        # Keep the participant ID outside the legacy mean:covered summary range.
+        results <- dplyr::relocate(results, participant_id, .after = covered)
 
         # Save the results in a .csv file
         write.csv(

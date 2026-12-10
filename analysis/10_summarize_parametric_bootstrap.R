@@ -205,6 +205,7 @@ summarize_group <- function(df) {
 # within a dataset and model. Metrics such as absolute discrepancies should
 # not be averaged across variables with different measurement scales.
 detailed <- list()
+participant_rows <- list()
 for (dataset_name in datasets) {
   for (model_name in models) {
     input <- file.path(
@@ -218,6 +219,34 @@ for (dataset_name in datasets) {
     if (length(missing_cols) > 0L) {
       stop("Missing columns in ", input, ": ", paste(missing_cols, collapse = ", "))
     }
+
+    # Older CSVs have no ID column. Script 04 writes one complete block of
+    # statistics per participant, in the same order. Check that structure before
+    # assigning temporary IDs; these are only for resampling within this CSV.
+    if (!"participant_id" %in% names(df)) {
+      key <- paste(df$phenomenon, df$variables, sep = "::")
+      block_size <- length(unique(key))
+      if (block_size == 0L || nrow(df) %% block_size != 0L ||
+          !identical(key, rep(key[seq_len(block_size)], nrow(df) / block_size))) {
+        stop("Cannot reconstruct participant blocks in: ", input)
+      }
+      warning("Using temporary participant IDs for legacy CSV: ", input)
+      df$participant_id <- rep(seq_len(nrow(df) / block_size), each = block_size)
+    }
+
+    # Keep participant-level counts for the coverage confidence intervals.
+    # Use exactly the same validity rule as summarize_group().
+    valid <- is.finite(df$true) & is.finite(df$mean) &
+      is.finite(df$q025) & is.finite(df$q975) & df$q025 <= df$q975
+    covered <- valid & df$true >= df$q025 & df$true <= df$q975
+    family <- phenomenon_family(df$phenomenon)
+    participant_rows[[length(participant_rows) + 1L]] <- data.frame(
+      dataset = dataset_name, model = model_name,
+      participant_id = as.character(df$participant_id), family = family,
+      category = ifelse(family == "moment", df$phenomenon, family),
+      phenomenon = df$phenomenon,
+      n_evaluable = as.integer(valid), n_covered = as.integer(covered)
+    )
 
     groups <- split(df, interaction(df$phenomenon, df$variables, drop = TRUE))
     for (group in groups) {
@@ -372,6 +401,54 @@ publication_datasets <- summarize_counts(
   publication, c("dataset", "model", "family")
 )
 
+# Non-parametric bootstrap of aggregate coverage: resample participants within
+# each dataset, keeping all their statistics together. The ratio of summed
+# counts preserves the weighting and denominator of the original figures.
+coverage_ci <- function(df, by, B = 10000L) {
+  groups <- split(df, interaction(df[by], drop = TRUE))
+  do.call(rbind, lapply(groups, function(x) {
+    counts <- stats::aggregate(
+      x[c("n_evaluable", "n_covered")],
+      x[c("dataset", "participant_id")], sum
+    )
+    strata <- split(counts, counts$dataset)
+    boot <- replicate(B, {
+      sampled <- lapply(strata, function(s) {
+        idx <- sample.int(nrow(s), replace = TRUE)
+        c(sum(s$n_covered[idx]), sum(s$n_evaluable[idx]))
+      })
+      totals <- Reduce(`+`, sampled)
+      if (totals[2] > 0) 100 * totals[1] / totals[2] else NA_real_
+    })
+    ci <- if (any(is.finite(boot))) {
+      quantile(boot, c(0.025, 0.975), na.rm = TRUE, names = FALSE)
+    } else c(NA_real_, NA_real_)
+    cbind(x[1, by, drop = FALSE], coverage_lower = ci[1], coverage_upper = ci[2])
+  }))
+}
+
+set.seed(5)
+participant_rows <- do.call(rbind, participant_rows)
+# The same grouping variables as the existing publication summaries.
+publication_coverage <- dplyr::left_join(
+  publication_coverage,
+  coverage_ci(participant_rows, c("model", "category")),
+  by = c("model", "category")
+)
+lag_rows <- participant_rows[participant_rows$family %in% c(
+  "autocorrelation", "residual_autocorrelation", "outcome_correlation"
+), ]
+lag_rows$lag <- as.integer(sub("^.*_([0-9]+)$", "\\1", lag_rows$phenomenon))
+publication_lags <- dplyr::left_join(
+  publication_lags, coverage_ci(lag_rows, c("family", "model", "lag")),
+  by = c("family", "model", "lag")
+)
+publication_datasets <- dplyr::left_join(
+  publication_datasets,
+  coverage_ci(participant_rows, c("dataset", "model", "family")),
+  by = c("dataset", "model", "family")
+)
+
 write.csv(publication_coverage,
   file.path(summary_dir, "04_publication_coverage.csv"), row.names = FALSE)
 write.csv(publication_direction,
@@ -402,6 +479,11 @@ p1 <- ggplot2::ggplot(
   plot_overall,
   ggplot2::aes(x = coverage_pct, y = category, shape = model, group = model)
 ) +
+  ggplot2::geom_errorbar(
+    ggplot2::aes(xmin = coverage_lower, xmax = coverage_upper),
+    orientation = "y", width = 0.2,
+    position = ggplot2::position_dodge(width = 0.55)
+  ) +
   ggplot2::geom_point(
     size = 2.7, position = ggplot2::position_dodge(width = 0.55)
   ) +
@@ -467,7 +549,8 @@ p3 <- ggplot2::ggplot(
   ggplot2::aes(x = family, y = dataset, fill = coverage_pct)
 ) +
   ggplot2::geom_tile(color = "white", linewidth = 0.6) +
-  ggplot2::geom_text(ggplot2::aes(label = sprintf("%.0f%%", coverage_pct)), size = 2.8) +
+  ggplot2::geom_text(ggplot2::aes(label = sprintf("%.0f%%\n[%.0f, %.0f]",
+    coverage_pct, coverage_lower, coverage_upper)), size = 2.8) +
   ggplot2::facet_wrap(~ model, ncol = 1) +
   ggplot2::scale_fill_gradient(low = "#eceff3", high = "#5a83a8", limits = c(0, 100)) +
   ggplot2::labs(
@@ -491,6 +574,9 @@ p4 <- ggplot2::ggplot(
   ggplot2::aes(x = lag, y = coverage_pct, shape = model, linetype = model)
 ) +
   ggplot2::geom_line() +
+  ggplot2::geom_errorbar(
+    ggplot2::aes(ymin = coverage_lower, ymax = coverage_upper), width = 0.12
+  ) +
   ggplot2::geom_point(size = 2) +
   ggplot2::facet_wrap(~ family, nrow = 1) +
   ggplot2::scale_x_continuous(breaks = 0:5) +
@@ -528,7 +614,9 @@ notes <- c(
   "statistic combinations contribute more. Individual moments are kept separate.",
   "Use 01_absolute_gof_detailed.csv to examine individual outcomes and lags.",
   "A low bimodality coefficient fit does not, alone, demonstrate two distinct modes.",
-  "No uncertainty intervals for the aggregate coverage percentages are estimated."
+  "Aggregate coverage intervals are pointwise 95% percentile bootstrap intervals",
+   "from 10,000 participant resamples, stratified by dataset. All statistics",
+   "from a sampled participant are retained; undefined statistics are not evaluable."
 )
 writeLines(notes, file.path(summary_dir, "08_reporting_notes.txt"))
 cat("\nPublication figures written to: ", figure_dir, "\n", sep = "")
