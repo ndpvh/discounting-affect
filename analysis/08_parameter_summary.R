@@ -256,6 +256,30 @@ identify_parameter_columns <- function(df) {
     grepl("^(alpha|beta|gamma|nu|kappa|omega|sigma)(_|$)", candidates)
   ]
 }
+# Shape of a distribution: sample skewness (G1) and the bimodality coefficient
+# BC = (G1^2 + 1) / (G2 + 3 (n-1)^2 / ((n-2)(n-3))), with G2 the sample excess
+# kurtosis. BC above 5/9 (about 0.555) is a flag for bimodality, but it is also
+# high for skewed or heavy-tailed unimodal data, and it is unreliable when
+# many estimates pile up at the same value (e.g. at a bound).
+distribution_shape <- function(x) {
+  n <- length(x)
+  m <- mean(x)
+  s2 <- mean((x - m)^2)
+  
+  if (n < 4L || !is.finite(s2) || s2 <= 0) {
+    return(c(skewness = NA_real_, bimodality_coefficient = NA_real_))
+  }
+  
+  g1 <- mean((x - m)^3) / s2^1.5
+  g2 <- mean((x - m)^4) / s2^2 - 3
+  
+  G1 <- g1 * sqrt(n * (n - 1)) / (n - 2)
+  G2 <- ((n - 1) / ((n - 2) * (n - 3))) * ((n + 1) * g2 + 6)
+  
+  bc <- (G1^2 + 1) / (G2 + 3 * (n - 1)^2 / ((n - 2) * (n - 3)))
+  
+  c(skewness = G1, bimodality_coefficient = bc)
+}
 
 summarize_parameter <- function(values,
                                 dataset_name,
@@ -302,6 +326,8 @@ summarize_parameter <- function(values,
       q75 = NA_real_,
       q97.5 = NA_real_,
       max = NA_real_,
+      skewness = NA_real_,
+      bimodaility_coefficient = NA_real_,
       lower_bound = bounds[1],
       upper_bound = bounds[2],
       pct_near_lower_bound = NA_real_,
@@ -309,7 +335,8 @@ summarize_parameter <- function(values,
       stringsAsFactors = FALSE
     ))
   }
-
+  shape <- distribution_shape(x)
+  
   has_scalar_bounds <- all(is.finite(bounds))
   tolerance <- if (has_scalar_bounds) {
     (bounds[2] - bounds[1]) * BOUNDARY_TOLERANCE_PROPORTION
@@ -336,6 +363,8 @@ summarize_parameter <- function(values,
     q75 = stats::quantile(x, 0.75, names = FALSE),
     q97.5 = stats::quantile(x, 0.975, names = FALSE),
     max = max(x),
+    skewness = unname(shape["skewness"]),
+    bimodality_coefficient = unname(shape["bimodality_coefficient"]),
     lower_bound = bounds[1],
     upper_bound = bounds[2],
     pct_near_lower_bound = if (has_scalar_bounds) {
