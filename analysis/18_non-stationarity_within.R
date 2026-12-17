@@ -206,6 +206,56 @@ participant_trend <- function(ws, predictors) {
   }))
 }
 
+# Per-participant test of whether the slope in the first block (the first
+# `window` datapoints) differs from the slope in the rest of the series. One
+# regression y ~ (stimuli) * first_block per participant; the test is on the
+# stimulus x first-block interaction. Returns the difference (first block minus
+# rest) and its p-value per predictor (NA if the series is too short or the
+# term is not estimable).
+first_block_test <- function(df, predictors, window = 10L) {
+  df <- df[order(df$time), , drop = FALSE]
+  n <- nrow(df)
+  
+  out <- data.frame(
+    predictor = sub("^x_", "", predictors),
+    first_block_diff = NA_real_,
+    p_first_block = NA_real_,
+    primacy_first_block = NA
+  )
+  
+  if (n < 2L * window) {
+    return(out)
+  }
+  
+  df$first_block <- as.numeric(seq_len(n) <= window)
+  
+  formula <- stats::reformulate(
+    paste0("(", paste(predictors, collapse = " + "), ") * first_block"),
+    response = "y"
+  )
+  
+  coefficients <- summary(stats::lm(formula, data = df))$coefficients
+  idx <- match(paste0(predictors, ":first_block"), rownames(coefficients))
+  ok <- !is.na(idx)
+  
+  diff_first <- coefficients[idx[ok], "Estimate"]
+  p_first <- coefficients[idx[ok], "Pr(>|t|)"]
+  
+  rest <- coefficients[match(predictors[ok], rownames(coefficients)), "Estimate"]
+  
+  out$first_block_diff[ok] <- diff_first
+  out$p_first_block[ok] <- p_first
+  
+  # Primacy: the difference is significant AND the first-block slope is
+  # stronger (larger in absolute size) than the slope in the rest of the series.
+  out$primacy_first_block[ok] <- p_first < ALPHA &
+    abs(rest + diff_first) > abs(rest)
+  
+  out
+}
+
+
+# Step 3: summarize the participant trends across participants. Participants
 
 # Step 3: summarize the participant trends across participants. Participants
 # are independent, so a one-sample t-test of the trends against 0 is used.
@@ -213,6 +263,8 @@ participant_trend <- function(ws, predictors) {
 # sign test (binomial test of the number of negative trends against 0.5).
 summarize_across_participants <- function(trends) {
   do.call(rbind, lapply(split(trends, trends$predictor), function(s) {
+    p_first <- s$p_first_block
+    primacy_first <- s$primacy_first_block
     s <- s[is.finite(s$trend), , drop = FALSE]
     n <- nrow(s)
     
@@ -222,6 +274,8 @@ summarize_across_participants <- function(trends) {
     
     tt <- stats::t.test(s$trend)
     n_neg <- sum(s$trend < 0)
+    n_testable <- sum(is.finite(p_first))
+    n_primacy <- sum(primacy_first, na.rm = TRUE)
     
     mean_slope <- mean(s$mean_slope, na.rm = TRUE)
     
@@ -239,6 +293,8 @@ summarize_across_participants <- function(trends) {
       prop_negative = n_neg / n,
       prop_positive = sum(s$trend > 0) / n,
       sign_p = stats::binom.test(n_neg, n, 0.5)$p.value,
+      n_primacy = n_primacy,
+      pct_primacy = if(n_testable > 0L) 100 * n_primacy / n_testable else NA_real_,
       # Primacy effect: the stimulus effect is strongest early and fades. That
       # means the mean trend is significant and has the opposite sign to the
       # mean slope (the slope shrinks toward 0).
@@ -290,7 +346,12 @@ for (dataset_name in datasets) {
         dataset = dataset_name,
         outcome = outcome,
         participant_id = id,
-        participant_trend(ws, predictors)
+        merge(
+          participant_trend(ws, predictors),
+          first_block_test(by_participant[[id]], predictors, window = WINDOW),
+          by = "predictor",
+          sort = FALSE
+        )
       )
     })
     
