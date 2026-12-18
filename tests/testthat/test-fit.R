@@ -167,3 +167,304 @@ test_that(
         )
     }
 )
+
+
+
+################################################################################
+# INITIAL CONDITION
+
+test_that(
+    "Test known errors and warnings for initial_condition: Exponential discounting",
+    {
+        set.seed(1)
+        my_model <- exponential(
+            parameters = list(
+                "alpha" = c(0.5, -0.5),
+                "beta" = matrix(1, nrow = 2, ncol = 2),
+                "gamma" = diag(2) * 0.5
+            ),
+            covariance = diag(2)
+        )
+        data <- simulate(my_model, X = matrix(rnorm(400), ncol = 2))
+        empty <- exponential(d = 2, k = 2)
+
+        # Unknown method
+        expect_error(initial_condition(empty, data, method = "test"))
+
+        # Unknown dynamics
+        expect_error(initial_condition(empty, data, dynamics = "test"))
+
+        # Dimensionality of the data does not match the model
+        expect_error(initial_condition(exponential(d = 2, k = 1), data))
+        expect_error(initial_condition(exponential(d = 1, k = 2), data))
+
+        # Too few bounds provided
+        expect_error(initial_condition(empty, data, lower = 1:2, upper = 1:2))
+
+        # No consecutive observations of Y (only every third rating observed):
+        # the regression cannot be estimated for either method
+        sparse <- data
+        sparse@Y[-seq(1, 200, by = 3), ] <- NA
+
+        expect_warning(initial_condition(empty, sparse))
+        expect_warning(initial_condition(empty, sparse, method = "hannan_rissanen"))
+        expect_true(
+            initial_condition(empty, sparse) |> 
+                suppressWarnings() |> 
+                is.na() |> 
+                all()
+        )
+
+        # Too few observations for the long VARX of the Hannan-Rissanen 
+        # procedure, while the VARX itself can still be estimated
+        short <- dataset(Y = data@Y[1:20, ], X = data@X[1:20, ])
+
+        expect_no_warning(initial_condition(empty, short, method = "varx"))
+        expect_warning(
+            initial_condition(empty, short, method = "hannan_rissanen", lags = 5)
+        )
+        expect_true(
+            initial_condition(empty, short, method = "hannan_rissanen", lags = 5) |> 
+                suppressWarnings() |> 
+                is.na() |> 
+                all()
+        )
+
+        # Rank deficient regression: a constant independent variable is 
+        # perfectly collinear with the intercept
+        collinear <- data
+        collinear@X[, 2] <- 1
+
+        expect_warning(initial_condition(empty, collinear))
+        expect_warning(initial_condition(empty, collinear, method = "hannan_rissanen"))
+        expect_true(
+            initial_condition(empty, collinear) |> 
+                suppressWarnings() |> 
+                is.na() |> 
+                all()
+        )
+
+        # Missing values that still leave enough consecutive observations do 
+        # not lead to a warning
+        missing <- data
+        missing@Y[c(10, 50, 100), 1] <- NA
+        missing@X[150, 2] <- NA
+
+        expect_no_warning(initial_condition(empty, missing))
+        expect_no_warning(initial_condition(empty, missing, method = "hannan_rissanen"))
+    }
+)
+
+test_that(
+    "Check the format of the output of initial_condition: Exponential discounting",
+    {
+        set.seed(2)
+
+        for(d in 1:2) {
+            for(k in 1:3) {
+                # Simulate data from a valid exponential discounting model
+                my_model <- exponential(
+                    parameters = list(
+                        "alpha" = rep(0.25, d),
+                        "beta" = matrix(runif(d * k, -1, 1), nrow = d, ncol = k),
+                        "gamma" = diag(d) * 0.5
+                    ),
+                    covariance = diag(d)
+                )
+                data <- simulate(my_model, X = matrix(rnorm(300 * k), ncol = k))
+                empty <- exponential(d = d, k = k)
+
+                for(dynamics in c("isotropic", "symmetric", "anisotropic")) {
+                    for(method in c("varx", "hannan_rissanen")) {
+                        tst <- initial_condition(
+                            empty, 
+                            data, 
+                            method = method,
+                            dynamics = dynamics
+                        )
+
+                        # A numeric vector without missing values, of the same 
+                        # length as the parameter vector used in the 
+                        # optimization of `fit`
+                        expect_true(is.numeric(tst))
+                        expect_false(any(is.na(tst)))
+                        expect_length(
+                            tst,
+                            count_parameters(
+                                empty, 
+                                dynamics = dynamics, 
+                                parameters_only = TRUE
+                            )
+                        )
+                        expect_length(
+                            tst,
+                            length(parameter_names(
+                                empty, 
+                                dynamics = dynamics, 
+                                parameters_only = TRUE
+                            ))
+                        )
+
+                        # All values lie within the bounds of the optimization, 
+                        # so that the objective function is finite
+                        bounds <- get_bounds(empty, dynamics = dynamics, parameters_only = TRUE)
+                        expect_true(all(tst >= bounds$lower & tst <= bounds$upper))
+                        expect_true(is.finite(
+                            objective_function(empty, data, tst, dynamics = dynamics)
+                        ))
+
+                        # The vector can be put in the model through `fill`
+                        # without warnings, resulting in parameters of the 
+                        # correct dimensionality
+                        filled <- expect_no_warning(
+                            fill(empty, tst, dynamics = dynamics, parameters_only = TRUE)
+                        )
+                        expect_length(filled@parameters[["alpha"]], d)
+                        expect_equal(dim(filled@parameters[["beta"]]), c(d, k))
+                        expect_equal(dim(filled@parameters[["gamma"]]), c(d, d))
+
+                        # The structure of gamma corresponds to the dynamics
+                        gamma <- filled@parameters[["gamma"]]
+                        if(dynamics == "isotropic") {
+                            expect_equal(gamma[upper.tri(gamma) | lower.tri(gamma)], numeric(d * (d - 1)))
+                        } else if(dynamics == "symmetric") {
+                            expect_equal(gamma, t(gamma))
+                        }
+
+                        # Extracting the parameters from the filled model gives
+                        # back the same vector
+                        expect_equal(
+                            parameters(filled, dynamics = dynamics, parameters_only = TRUE),
+                            tst
+                        )
+                    }
+                }
+            }
+        }
+    }
+)
+
+test_that(
+    "Check whether initial_condition recovers the parameters of a VARX: Exponential discounting",
+    {
+        set.seed(1)
+
+        # Function to simulate data from a VARX(1) without moving-average term
+        simulate_varx <- function(delta, 
+                                  beta,
+                                  theta, 
+                                  sd = 0.1) {
+
+            # Extract the dimensionality
+            d <- length(delta)
+
+            # Create a matrix of X and Y values that can contain a sample size
+            # of a 2000 values
+            X <- rnorm(2000 * ncol(beta)) |> 
+                matrix(nrow = 2000, ncol = ncol(beta))
+            Y <- matrix(0, nrow = 2000, ncol = d)
+
+            # Create a burned in initial condition
+            y <- solve(diag(d) - theta) %*% delta
+
+            # Loop over all values of N and create
+            for(i in seq_len(2000)) {
+                y <- delta + beta %*% X[i, ] + theta %*% y + rnorm(d, sd = sd)
+                Y[i, ] <- y
+            }
+
+            return(dataset(Y = Y, X = X))
+        }
+
+        # Define in-bound parameters to be used for this test. Use a 2D system
+        # for generality
+        delta <- c(0.1, -0.1)
+        beta <- c(1, -0.5, 0.5, 1.5) |> 
+            matrix(nrow = 2, ncol = 2)
+        theta <- c(0.75, 0.25, 0.10, 0.50) |> 
+            matrix(nrow = 2, ncol = 2)
+
+        ref <- c(solve(diag(2) - theta) %*% delta, as.numeric(beta), as.numeric(theta))
+        
+        # Create some data with the VARX
+        data <- simulate_varx(delta, beta, theta)
+
+        # Use initial_condition to compute the parameters of the VARX
+        tst <- initial_condition(
+            exponential(d = 2, k = 2), 
+            data, 
+            dynamics = "anisotropic"
+        )
+
+        expect_true(all(abs(tst - ref) < 0.05))
+    }
+)
+
+test_that(
+    "Check whether initial_condition recovers the parameters of a VARMAX: Exponential discounting",
+    {
+        set.seed(1)
+
+        # Function to simulate data from a VARX(1) without moving-average term
+        simulate_varmax <- function(delta, 
+                                    beta,
+                                    theta,
+                                    phi,
+                                    sd = 0.1) {
+
+            # Extract the dimensionality
+            d <- length(delta)
+
+            # Create a matrix of X and Y values that can contain a sample size
+            # of a 2000 values
+            X <- rnorm(2000 * ncol(beta)) |> 
+                matrix(nrow = 2000, ncol = ncol(beta))
+            Y <- matrix(0, nrow = 2000, ncol = d)
+
+            # Create a burned in initial condition
+            y <- solve(diag(d) - theta) %*% delta
+
+            # Create the moving average innovations
+            E <- rnorm(2000 * d, sd = sd) |> 
+                matrix(nrow = 2000, ncol = d)
+
+            # Loop over all values of N and create
+            for(i in seq_len(2000)) {
+                y <- delta + beta %*% X[i, ] + theta %*% y + E[i, ]
+
+                if(i > 1) {
+                    y <- y + phi %*% E[i - 1, ]
+                }
+
+                Y[i, ] <- y
+            }
+
+            return(dataset(Y = Y, X = X))
+        }
+
+        # Define in-bound parameters to be used for this test. Use a 2D system
+        # for generality
+        delta <- c(0.1, -0.1)
+        beta <- c(1, -0.5, 0.5, 1.5) |> 
+            matrix(nrow = 2, ncol = 2)
+        theta <- c(0.75, 0.25, 0.10, 0.50) |> 
+            matrix(nrow = 2, ncol = 2)
+        phi <- c(0.5, -0.2, -0.1, 0.25) |> 
+            matrix(nrow = 2, ncol = 2)
+
+        ref <- c(solve(diag(2) - theta) %*% delta, as.numeric(beta), as.numeric(theta))
+        
+        # Create some data with the VARX
+        data <- simulate_varx(delta, beta, theta)
+
+        # Use initial_condition to compute the parameters of the VARMAX
+        tst <- initial_condition(
+            exponential(d = 2, k = 2), 
+            data,
+            method = "hannan_rissanen", 
+            dynamics = "anisotropic"
+        )
+
+        expect_true(all(abs(tst - ref) < 0.05))
+    }
+)
