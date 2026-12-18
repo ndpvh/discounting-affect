@@ -455,7 +455,7 @@ test_that(
         ref <- c(solve(diag(2) - theta) %*% delta, as.numeric(beta), as.numeric(theta))
         
         # Create some data with the VARX
-        data <- simulate_varx(delta, beta, theta)
+        data <- simulate_varmax(delta, beta, theta, phi)
 
         # Use initial_condition to compute the parameters of the VARMAX
         tst <- initial_condition(
