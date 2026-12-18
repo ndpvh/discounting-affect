@@ -20,7 +20,8 @@ Imports:
     MASS,
     methods,
     DEoptim,
-    nloptr
+    nloptr,
+    rlang
 Suggests: 
     fs,
     knitr,
