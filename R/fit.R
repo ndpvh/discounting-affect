@@ -655,7 +655,7 @@ setMethod(
 #' \code{\link[discounting]{fit}}. Defaults to \code{"isotropic"}.
 #' @param lower,upper Numeric vector containing lower and upper bounds for the 
 #' parameters. Uses the same defaults as \code{\link[discounting]{get_bounds}}.
-#' @param n_lags Integer denoting the number of lags of the long \eqn{VARX(p)}
+#' @param lags Integer denoting the number of lags of the long \eqn{VARX(p)}
 #' in the first step of the \code{"hannan_rissanen"} method. Ignored when 
 #' \code{method = "varx"}. Defaults to \code{5}.
 #' @param ... Additional arguments passed on to the methods.
@@ -716,7 +716,7 @@ setMethod(
              dynamics = "isotropic",
              lower = NULL,
              upper = NULL,
-             n_lags = 5) {
+             lags = 5) {
         
         check <- check_initial_conditions(
             model, 
@@ -725,7 +725,7 @@ setMethod(
             dynamics = dynamics, 
             lower = lower, 
             upper = upper, 
-            n_lags = n_lags
+            lags = lags
         )
 
         # Extract the dimensionalities
@@ -800,12 +800,16 @@ setMethod(
             }
 
             # Perform the actual estimation using the analytic result of the 
-            # least-squares procedure
-            coefficients <- solve(t(Z_c) %*% Z_c) %*% t(Z_c) %*% Y[idx, , drop = FALSE]
+            # least-squares procedure. Check whether the system is sufficiently
+            # defined. If not, throw a warning and return the fallback
+            coefficients <- tryCatch(
+                solve(t(Z_c) %*% Z_c) %*% t(Z_c) %*% Y[idx, , drop = FALSE], 
+                error = function(e) NA
+            )
 
             # Yet another warning, this time looking at the values of the 
             # coefficients themselves
-            if(any(is.na(result$coefficients))) {
+            if(any(is.na(coefficients))) {
                 warning(
                     paste(
                         "The long VARX in the Hannan-Rissanen procedure is rank",
@@ -836,7 +840,10 @@ setMethod(
             idx <- stats::complete.cases(Z, Y)
             Z <- Z[idx, , drop = FALSE]
 
-            coefficients <- solve(t(Z) %*% Z) %*% t(Z) %*% Y[idx, , drop = FALSE]
+            coefficients <- tryCatch(
+                solve(t(Z) %*% Z) %*% t(Z) %*% Y[idx, , drop = FALSE], 
+                error = function(e) NA
+            )
 
 
         
@@ -876,18 +883,31 @@ setMethod(
 
             # Perform the actual estimation using the analytic result of the 
             # least-squares procedure
-            coefficients <- solve(t(Z_c) %*% Z_c) %*% t(Z_c) %*% Y[idx, , drop = FALSE]
+            coefficients <- tryCatch(
+                solve(t(Z_c) %*% Z_c) %*% t(Z_c) %*% Y[idx, , drop = FALSE], 
+                error = function(e) NA
+            )
+        }
+
+        # Check rank deficiency
+        if(any(is.na(coefficients))) {
+            warning("The estimation procedure is rank deficient. Returning NA.")
+
+            return(fallback)
         }
 
         # Extract the parameters
         delta <- coefficients[1, ]
-        theta <- coefficients[1 + 1:d, ]
+        theta <- coefficients[1 + 1:d, ] |> 
+            t()
         beta <- coefficients[1 + d + 1:k, ] |> 
+            t() |> 
             as.numeric()
 
         # Transform to the exponential discounting model, ignoring the (potentially)
         # estimated value of the moving-average component
-        alpha <- solve(1 - theta) %*% delta
+        alpha <- (solve(diag(d) - theta) %*% delta) |> 
+            as.numeric()
 
         if(dynamics == "isotropic") {
             gamma <- eigen(theta)$values
@@ -925,8 +945,7 @@ check_initial_conditions <- function(model,
                                      dynamics = "isotropic",
                                      lower = NULL,
                                      upper = NULL,
-                                     n_lags = 5, 
-                                     check = "start") {
+                                     lags = 5) {
 
         # Check whether the method is known
         if(!(method %in% c("varx", "hannan_rissanen"))) {
@@ -934,14 +953,14 @@ check_initial_conditions <- function(model,
         }
 
         # Check whether model and data correspond to each other
-        if(ncol(Y) != model@d) {
+        if(ncol(data@Y) != model@d) {
             stop(
                 "Number of dependent variables in the data does not match ",
                 "the dimensionality \"d\" of the model"
             )
         }
 
-        if(ncol(X) != model@k) {
+        if(ncol(data@X) != model@k) {
             stop(
                 "Number of independent variables in the data does not match ",
                 "the number of predictors \"k\" of the model."
