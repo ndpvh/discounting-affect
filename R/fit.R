@@ -614,3 +614,339 @@ setMethod(
         return(fitobj)
     }
 )
+
+
+#' Define an initial condition for the estimation procedure
+#' 
+#' This function defines starting values from which the estimation procedure can
+#' be initialized, usually leading to a more robust and more speedy estimation.
+#' 
+#' @details 
+#' For all discounting models, initial conditions are based on the autoregressive
+#' representations of the models. Specifically, the exponential discounting model 
+#' is a special case of the \eqn{VARMAX(1, 1, 1)}, the quasi-hyperbolic of the 
+#' \eqn{VARMAX(1, 1, 2)}, and the double-exponential of the \eqn{VARMAX(2, 2, 2)}.
+#' 
+#' Parameters of each \eqn{VARMAX} are estimated through a closed-form least 
+#' squares solution, using one of two methods (defined through the \code{methods}
+#' argument. First, \code{"varx"} (default) uses the parameters of a corresponding 
+#' \eqn{VARX} instead of a \eqn{VARMAX}. Second, \{"hannan_rissanen"} uses the two-step 
+#' procedure proposed by Hannan and Rissanen (1982) in which first a multi-lagged
+#' \eqn{VARX} is estimated and used to estimate the innovations \eqn{\bm{\epsilon}},
+#' after which these residuals are included in the estimation of the more general
+#' \eqn{VARMAX}. The second procedure is a bit more involved but may lead to 
+#' more accurate parameter estimates to-be-used as initial conditions in the 
+#' estimation procedure.
+#' 
+#' From these estimates, parameters of the discounting models are then computed
+#' according to their relationship to these models, as described in Vanhasbroeck
+#' et al. (2024) and in the Supplementary Materials of the paper.
+#' 
+#' @param model Instance of the \code{\link[discounting]{model-class}}, 
+#' defining the model to compute the starting values for.
+#' @param data Instance of the \code{\link[discounting]{dataset-class}}
+#' containing the data to fit the model to.
+#' @param method Character denoting the least-squares solution to use. Either 
+#' \code{"varx"} or \code{"hannan_rissanen"}. Defaults to \code{"varx"}.
+#' @param dynamics Character denoting the structure of the dynamical matrices.
+#' Can either be \code{"anisotropic"}, \code{"symmetric"}, or \code{"isotropic"}. 
+#' Assuming you will use these initial conditions in the estimation procedure, 
+#' this should have the same value as the one passed on to 
+#' \code{\link[discounting]{fit}}. Defaults to \code{"isotropic"}.
+#' @param lower,upper Numeric vector containing lower and upper bounds for the 
+#' parameters. Uses the same defaults as \code{\link[discounting]{get_bounds}}.
+#' @param n_lags Integer denoting the number of lags of the long \eqn{VARX(p)}
+#' in the first step of the \code{"hannan_rissanen"} method. Ignored when 
+#' \code{method = "varx"}. Defaults to \code{5}.
+#' @param ... Additional arguments passed on to the methods.
+#' 
+#' @return Numeric vector containing the starting values of the parameters, in
+#' the same shape and order as the parameter vector used in the optimization of 
+#' \code{\link[discounting]{fit}}.
+#' 
+#' @examples
+#' # Create an exponential discounting model 
+#' model <- exponential(
+#'   parameters = list(
+#'     "alpha" = 0.5, 
+#'     "beta" = as.matrix(2),
+#'     "gamma" = as.matrix(0.75)
+#'   ),
+#'   covariance = as.matrix(1)
+#' )
+#' 
+#' # Simulate data from this model
+#' data <- simulate(
+#'   model,
+#'   X = rnorm(200)
+#' )
+#' 
+#' # Starting values based on the VARX solution
+#' initial_condition(
+#'   exponential(), 
+#'   data
+#' )
+#' 
+#' # Starting values based on the Hannan-Rissanen solution
+#' initial_condition(
+#'   exponential(), 
+#'   data, 
+#'   method = "hannan_rissanen"
+#' )
+#' 
+#' @rdname initial_condition
+#' 
+#' @concept estimation
+#' 
+#' @export 
+setGeneric(
+    "initial_condition",
+    function(model, data, ...) standardGeneric("initial_condition") 
+)
+
+#' @rdname initial_condition
+#' 
+#' @export 
+setMethod(
+    "initial_condition",
+    c("exponential", "dataset"),
+    function(model, 
+             data,
+             method = "varx",
+             dynamics = "isotropic",
+             lower = NULL,
+             upper = NULL,
+             n_lags = 5) {
+        
+        check <- check_initial_conditions(
+            model, 
+            data, 
+            method = method, 
+            dynamics = dynamics, 
+            lower = lower, 
+            upper = upper, 
+            n_lags = n_lags
+        )
+
+        # Extract the dimensionalities
+        d <- model@d
+        k <- model@k
+
+        # Extract the data and define the number of rows
+        X <- data@X
+        Y <- data@Y
+        N <- nrow(Y)
+
+        # Retrieve the bounds of the model parameters. Used to make estimates 
+        # fall within their model-determined bounds
+        bounds <- get_bounds(
+            model,
+            dynamics = dynamics,
+            lower = lower,
+            upper = upper,
+            parameters_only = TRUE
+        )
+
+        # Define a fallback for the initial conditions, here NAs. Forces the 
+        # researcher to define their own way of dealing with non-determined 
+        # initial conditions.
+        fallback <- rep(NA_real_, times = length(bounds$lower))
+        
+        
+        
+        # Analyis 1: Hannan-Rissanen.
+        if(method == "hannan_rissanen") {
+            # Define the lagged versions of the dependent variables Y and the 
+            # predictor variables X to be used for the estimation of the long-run
+            # VARX
+            Y_lagged <- lapply(
+                seq_len(lags), 
+                function(t) rbind(
+                    matrix(NA_real_, nrow = t, ncol = ncol(Y)), 
+                    Y[seq_len(N - t), , drop = FALSE]
+                )
+            )
+            X_lagged <- lapply(
+                seq_len(lags), 
+                function(t) rbind(
+                    matrix(NA_real_, nrow = t, ncol = ncol(X)), 
+                    X[seq_len(N - t), , drop = FALSE]
+                )
+            )
+
+            # Bind these together in a big matrix Z that will serve as the 
+            # predictor matrix in the least-squares estimation procedure
+            Z <- cbind(
+                1,
+                do.call("cbind", Y_lagged),
+                X,
+                do.call("cbind", X_lagged)
+            )
+
+            # Delete NAs from this matrix Z, dealing with complete cases only
+            idx <- stats::complete.cases(Z, Y)
+            Z_c <- Z[idx, , drop = FALSE]
+
+            # If there are too few datapoints left, throw a warning
+            if(nrow(Z_c) <= ncol(Z_c)) {
+                warning(
+                    paste(
+                        "Too few non-missing values to estimate the long-run VARX.",
+                        "Returning NA."
+                    )
+                )
+
+                return(fallback)
+            }
+
+            # Perform the actual estimation using the analytic result of the 
+            # least-squares procedure
+            coefficients <- solve(t(Z_c) %*% Z_c) %*% t(Z_c) %*% Y[idx, , drop = FALSE]
+
+            # Yet another warning, this time looking at the values of the 
+            # coefficients themselves
+            if(any(is.na(result$coefficients))) {
+                warning(
+                    paste(
+                        "The long VARX in the Hannan-Rissanen procedure is rank",
+                        "deficient. Returning NA."
+                    )
+                )
+
+                return(fallback)
+            }
+
+            # Define the innovations using the coefficients estimated in the 
+            # first step
+            E <- Y - Z %*% coefficients
+
+            # With this, we're ready for step 2: Estimating the VARMAX(1, 1, 1)
+            # for the exponential discounting model
+            Z <- lapply(
+                list(Y, E), 
+                function(Z) rbind(
+                    matrix(NA_real_, nrow = 1, ncol = ncol(Z)), 
+                    Z[seq_len(N - 1), , drop = FALSE]
+                )
+            )
+            Z <- cbind(1, Z[[1]], X, Z[[2]])
+
+            # Only consider complete cases again and reperform the estimation 
+            # procedure
+            idx <- stats::complete.cases(Z, Y)
+            Z <- Z[idx, , drop = FALSE]
+
+            coefficients <- solve(t(Z) %*% Z) %*% t(Z) %*% Y[idx, , drop = FALSE]
+
+
+        
+        # Analysis 2: Using the VARX
+        } else {
+            # Define the lagged versions of the dependent variables Y and the 
+            # predictor variables X to be used for the estimation of the long-run
+            # VARX
+            Y_lagged <- rbind(
+                matrix(NA_real_, nrow = 1, ncol = ncol(Y)), 
+                Y[seq_len(N - 1), , drop = FALSE]
+            )
+
+            # Bind these together in a big matrix Z that will serve as the 
+            # predictor matrix in the least-squares estimation procedure
+            Z <- cbind(
+                1,
+                Y_lagged,
+                X
+            )
+
+            # Delete NAs from this matrix Z, dealing with complete cases only
+            idx <- stats::complete.cases(Z, Y)
+            Z_c <- Z[idx, , drop = FALSE]
+
+            # If there are too few datapoints left, throw a warning
+            if(nrow(Z_c) <= ncol(Z_c)) {
+                warning(
+                    paste(
+                        "Too few non-missing values to estimate the long-run VARX.",
+                        "Returning NA."
+                    )
+                )
+
+                return(fallback)
+            }
+
+            # Perform the actual estimation using the analytic result of the 
+            # least-squares procedure
+            coefficients <- solve(t(Z_c) %*% Z_c) %*% t(Z_c) %*% Y[idx, , drop = FALSE]
+        }
+
+        # Extract the parameters
+        delta <- coefficients[1, ]
+        theta <- coefficients[1 + 1:d, ]
+        beta <- coefficients[1 + d + 1:k, ] |> 
+            as.numeric()
+
+        # Transform to the exponential discounting model, ignoring the (potentially)
+        # estimated value of the moving-average component
+        alpha <- solve(1 - theta) %*% delta
+
+        if(dynamics == "isotropic") {
+            gamma <- eigen(theta)$values
+
+        } else if(dynamics == "symmetric") {
+            gamma <- (theta + t(theta)) / 2
+            gamma <- gamma[lower.tri(gamma, diag = TRUE)]
+
+        } else {
+            gamma <- theta |> 
+                as.numeric()
+
+        }
+
+        # Combine everything in the vector to be used in the optimization and
+        # make them fall within the bounds to ensure a good estimation
+        parameters <- c(alpha, beta, gamma)
+        parameters <- pmax(parameters, bounds$lower) |> 
+            pmin(bounds$upper)
+
+        return(parameters)
+    }
+)
+
+#' Check initial conditions
+#' 
+#' Helper function that allows for checking some things prior to creating the 
+#' initial conditions. These are shared across models and can therefore be used
+#' for each of them.
+#' 
+#' @noRd
+check_initial_conditions <- function(model, 
+                                     data,
+                                     method = "varx",
+                                     dynamics = "isotropic",
+                                     lower = NULL,
+                                     upper = NULL,
+                                     n_lags = 5, 
+                                     check = "start") {
+
+        # Check whether the method is known
+        if(!(method %in% c("varx", "hannan_rissanen"))) {
+            stop("Method is not recognized. Please use \"varx\" or \"hannan_rissanen\".")
+        }
+
+        # Check whether model and data correspond to each other
+        if(ncol(Y) != model@d) {
+            stop(
+                "Number of dependent variables in the data does not match ",
+                "the dimensionality \"d\" of the model"
+            )
+        }
+
+        if(ncol(X) != model@k) {
+            stop(
+                "Number of independent variables in the data does not match ",
+                "the number of predictors \"k\" of the model."
+            )
+        }
+    
+    return(NULL)
+}
