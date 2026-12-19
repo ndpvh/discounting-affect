@@ -179,6 +179,7 @@ timepoint_slopes <- function(df, predictors, min_n = 20L) {
 # p-value, and confidence interval are the ordinary OLS ones, which treat the
 # slopes as independent.
 slope_trend <- function(slopes) {
+  time_range <- range(slopes$time)
   do.call(rbind, lapply(split(slopes, slopes$predictor), function(s) {
     s <- s[is.finite(s$slope), , drop = FALSE]
     
@@ -190,6 +191,26 @@ slope_trend <- function(slopes) {
     cf <- fit$coefficients["time", ]
     margin <- stats::qt(0.975, df = fit$df[2L]) * cf[["Std. Error"]]
     
+    # Quadratic curve of slope on time (time rescaled to 0-1 over the
+    # session). The coefficient of the squared term is the curvature;
+    # fit_start and fit_end are the fitted slope at the start and end.
+    quad <- rep(NA_real_, 5L)
+    if (nrow(s) >= 4L) {
+      s$u <- (s$time - time_range[1L]) / diff(time_range)
+      cf2 <- summary(stats::lm(slope ~ u + I(u^2), data = s))$coefficients
+      
+      if ("I(u^2)" %in% rownames(cf2)) {
+        b <- cf2[, "Estimate"]
+        quad <- c(
+          cf2["I(u^2)", "Estimate"],
+          cf2["I(u^2)", "Std. Error"],
+          cf2["I(u^2)", "Pr(>|t|)"],
+          b[["(Intercept)"]],
+          sum(b)
+        )
+      }
+    }
+    
     data.frame(
       predictor = s$predictor[1L],
       n_timepoints = nrow(s),
@@ -200,6 +221,11 @@ slope_trend <- function(slopes) {
       ci_hi = cf[["Estimate"]] + margin,
       t_value = cf[["t value"]],
       p_value = cf[["Pr(>|t|)"]],
+      quad = quad[1L],
+      quad_se = quad[2L],
+      quad_p = quad[3L],
+      fit_start = quad[4L],
+      fit_end = quad[5L],
       row.names = NULL
     )
   }))
@@ -239,7 +265,21 @@ trend_estimate <- function(time, slope) {
   stats::cov(time[ok], slope[ok]) / stats::var(time[ok])
 }
 
+# Quadratic coefficient of the slopes on time (time rescaled to 0-1 using the
+# range of all time points). Used in the bootstrap.
+quad_estimate <- function(time, slope) {
+  ok <- is.finite(slope)
+  
+  if (sum(ok) < 4L) {
+    return(NA_real_)
+  }
+  
+  u <- (time[ok] - min(time)) / (max(time) - min(time))
+  unname(stats::lm.fit(cbind(1, u, u^2), slope[ok])$coefficients[3L])
+}
 
+
+# Participant bootstrap of the trend. In each replicate, participants are
 # Participant bootstrap of the trend. In each replicate, participants are
 # drawn with replacement, the slope at every time point is re-estimated, and
 # the trend of slope on time is re-estimated. Only time points that passed
@@ -264,6 +304,8 @@ bootstrap_trend <- function(df, predictors, times, n_boot = 1000L, seed = 1L) {
     dimnames = list(NULL, sub("^x_", "", predictors))
   )
   
+  boot_quad <- boot
+  
   for (b in seq_len(n_boot)) {
     counts <- tabulate(
       sample.int(length(ids), replace = TRUE),
@@ -276,10 +318,11 @@ bootstrap_trend <- function(df, predictors, times, n_boot = 1000L, seed = 1L) {
     
     for (j in seq_along(predictors)) {
       boot[b, j] <- trend_estimate(times, slopes[, j])
+      boot_quad[b, j] <- quad_estimate(times, slopes[, j])
     }
   }
   
-  boot
+  list(trend = boot, quad = boot_quad)
 }
 
 
@@ -383,13 +426,18 @@ for (dataset_name in datasets) {
         seed = SEED
       )
       
-      boot_summary <- summarize_bootstrap(boot)
+      boot_summary <- summarize_bootstrap(boot$trend)
+      quad_summary <- summarize_bootstrap(boot$quad)
       idx <- match(trend$predictor, boot_summary$predictor)
       
       trend$boot_se <- boot_summary$boot_se[idx]
       trend$boot_ci_lo <- boot_summary$boot_ci_lo[idx]
       trend$boot_ci_hi <- boot_summary$boot_ci_hi[idx]
       trend$boot_p <- boot_summary$boot_p[idx]
+      trend$boot_quad_se <- quad_summary$boot_se[idx]
+      trend$boot_quad_ci_lo <- quad_summary$boot_ci_lo[idx]
+      trend$boot_quad_ci_hi <- quad_summary$boot_ci_hi[idx]
+      trend$boot_quad_p <- quad_summary$boot_p[idx]
       
       # Primacy effect: the stimulus effect is strongest early and fades over
       # the experiment. That means the trend is significant (bootstrap p) and
