@@ -1,14 +1,30 @@
 Type: Package
 Package: discounting
 Title: Discounting of Affect
-Version: 0.1.1
-Date: 2025-12-19
-Author: person(
-    "Niels", 
-    "Vanhasbroeck", 
-    email = "niels.vanhasbroeck@gmail.com", 
-    role = c("aut", "cre"), 
-    comment = c(ORCID = "0000-0002-7423-0090"))
+Version: 0.2.0
+Date: 2026-12-21
+Authors@R: c(
+    person(
+        "Niels", 
+        "Vanhasbroeck", 
+        email = "niels.vanhasbroeck@gmail.com", 
+        role = c("aut", "cre"), 
+        comment = c(ORCID = "0000-0002-7423-0090")
+    ),
+    person(
+        "Matheus", 
+        "Nacif", 
+        role = c("aut", "ctb")
+    ), 
+    person(
+        "Robert", 
+        "Rotaru", 
+        role = c("aut", "ctb")
+    ), 
+    person(
+        "Shai", 
+        "Berger", 
+        role = c("aut", "ctb")))
 Maintainer: Niels Vanhasbroeck <niels.vanhasbroeck@gmail.com>
 Description: Project around the discounting of stimuli within the context
     of affect dynamics. Applies and compares several discounting models

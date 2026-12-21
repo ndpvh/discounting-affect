@@ -1489,8 +1489,8 @@ distributed_lag <- function(d = NA,
     # are provided, then we return an empty exponential model of the speciifed
     # size.
     if(!is.na(d) & !is.na(k) & is.null(parameters) & is.null(covariance)) {
-        # Create a new model and change its class to exponential. This ensures some
-        # additional checks are performed
+        # Create a new model and change its class to distributed_lag. This ensures 
+        # some additional checks are performed
         .Object <- model(
             d = d,
             k = k,

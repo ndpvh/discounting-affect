@@ -20,4 +20,16 @@ Useful links:
 }
 
 }
+\author{
+\strong{Maintainer}: Niels Vanhasbroeck \email{niels.vanhasbroeck@gmail.com} (\href{https://orcid.org/0000-0002-7423-0090}{ORCID})
+
+Authors:
+\itemize{
+  \item Niels Vanhasbroeck \email{niels.vanhasbroeck@gmail.com} (\href{https://orcid.org/0000-0002-7423-0090}{ORCID})
+  \item Matheus Nacif [contributor]
+  \item Robert Rotaru [contributor]
+  \item Shai Berger [contributor]
+}
+
+}
 \keyword{internal}

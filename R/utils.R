@@ -502,7 +502,7 @@ setMethod(
                     n, 
                     "parameters needed, but only",
                     length(parameters),
-                    "provided for an exponential model with",
+                    "provided for a model with",
                     dynamics,
                     "forgetting matrix",
                     ifelse(
@@ -522,7 +522,7 @@ setMethod(
                     n, 
                     "parameters needed, but",
                     length(parameters),
-                    "provided for an exponential model with",
+                    "provided for a model with",
                     dynamics,
                     "forgetting matrix",
                     ifelse(
@@ -2080,4 +2080,116 @@ setMethod(
         return(params)
     }
 )
+
+
+
+################################################################################
+# OTHER STUFF
+
+#' Random draw from bounded distribution
+#' 
+#' Draws from a bounded distribution through a combination of steps, namely 
+#' (a) by transforming a set of mean values in the bounded space to the real
+#' numbers through probit transformation, (b) drawing random numbers from a 
+#' normal distribution with the means being the transformed values and using a
+#' particular standard deviation, and (c) transforming this back to the 
+#' bounded space through the inverse probit transformation. In practice can be 
+#' useful for the definition of random variations in but yet informative initial 
+#' conditions for estimation with \code{DEoptim}.
+#' 
+#' @param n Integer denoting the number of values to generate
+#' @param x Vector of mean values in the bounded space
+#' @param lower,upper Vector of upper and lower bounds on the bounded space in 
+#' the same order as \code{x}
+#' @param sd Numeric denoting the standard deviation to use in the real space 
+#' for the random generation of values. Defaults to \code{0.25}
+#' @param adjust Logical denoting whether to provide a lower bound to the real
+#' values. If set to \code{TRUE}, a lower and upper bound of -3 and 3 will be 
+#' established in the real space, ensuring that variation in the parameters even
+#' if values of \code{x} lie on the boundaries. Defaults to \code{FALSE}. 
+#' 
+#' @return Matrix of randomly generated values that respect the bounds
+#' 
+#' @examples 
+#' rbounded(
+#'   10,
+#'   seq(0, 1, 0.1), 
+#'   rep(0, 11), 
+#'   rep(1, 11)
+#' )
+#' 
+#' rbounded(
+#'   10,
+#'   seq(0, 1, 0.1), 
+#'   rep(0, 11), 
+#'   rep(1, 11), 
+#'   adjust = TRUE
+#' )
+#' 
+#' @rdname rbounded
+#' 
+#' @concept utility
+#' 
+#' @export
+rbounded <- function(n,
+                     x, 
+                     lower,
+                     upper,
+                     sd = 0.25, 
+                     adjust = FALSE) {
+
+    # Check whether all vectors are of the same length
+    if(length(lower) != length(upper)) {
+        stop("Lower and upper bounds are not of the same length.")
+    }
+
+    if(length(x) != length(lower)) {
+        stop("Bounds are not of the same length as the provided vector.")
+    }
+
+    # Check whether `x` actually falls within the bounds. If not, throw an error
+    if(!all((x >= lower) & (x <= upper))) {
+        stop("Not all values of `x` fall within the provided bounds.")
+    }
+
+    # Check whether the standard deviation is lower than 0. If so, than we throw
+    # a warning and use the package-default instead
+    if(sd < 0) {
+        warning("Standard deviation is lower than 0. Using the default 0.25 instead.")
+        sd <- 0.25
+    }
+
+    # Perform a probit transformation, bringing the bounded values `x` to the 
+    # real axis. Also check whether `x`
+    x <- (x - lower) / (upper - lower)
+    x <- qnorm(x)
+
+    # Adjust the values if asked for
+    if(adjust) {
+        x <- ifelse(
+            x < -3, 
+            -3, 
+            ifelse(
+                x > 3, 
+                3, 
+                x
+            )
+        )
+    }
+
+    # Draw random numbers from a normal distribution with a mean `x` and standard
+    # deviation provided by the user
+    X <- rnorm(n * length(x), mean = x, sd = sd) |> 
+        matrix(nrow = n, ncol = length(x), byrow = TRUE)
+
+    # Transform back to the bounded space
+    X <- pnorm(X)
+    X <- lapply(
+        seq_len(nrow(X)), 
+        function(i) (upper - lower) * X[i, ] + lower
+    )
+    X <- do.call("rbind", X)
+
+    return(X)
+}
 

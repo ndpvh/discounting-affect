@@ -13,24 +13,61 @@ summarize_cv_dataset(
 )
 }
 \arguments{
-\item{output_dir}{Directory containing the model-level CV result files.}
+\item{output_dir}{Character denoting the directory containing the CSV files
+with the cross-validation results.}
 
-\item{base_name}{Dataset identifier used in the CSV filenames.}
+\item{base_name}{Character denoting the name of the dataset, used to name 
+the CSV files with the cross-validation results (e.g., 
+\code{"<base_name>_<model>_cv.csv"}).}
 
-\item{model_names}{Names of the models to compare.}
+\item{model_names}{Character vector containing the names of the models to
+compare.}
 
-\item{min_valid_folds}{Minimum successful folds required per model and
-participant.}
+\item{min_valid_folds}{Integer denoting the minimal number of valid folds 
+a participant should have for each model to be included. Defaults to 
+\code{3}.}
 
-\item{n_boot}{Number of participant-bootstrap samples for confidence
-intervals.}
+\item{n_boot}{Integer denoting the number of bootstrap samples for the 
+confidence intervals. Defaults to \code{10000}.}
 }
 \value{
-A named list for each affect outcome, containing an `overview`
-  and a `pairwise` data frame.
+Named list with one element per dependent variable, each a named 
+list containing an overview of the RMSE per model (\code{"overview"}) and
+the pairwise comparisons of the models (\code{"pairwise"}).
 }
 \description{
-Compares models using the same participants with sufficient valid folds.
-Returns overall RMSE summaries and pairwise win rates and RMSE differences,
-with participant-bootstrap confidence intervals for the latter.
+Compares the cross-validation results of several models for a single 
+dataset, as saved by \code{\link[discounting]{cv_dataset}}. Per dependent
+variable, models are compared on the same participants, namely those with
+sufficient valid folds for all models. Returns an overview of the RMSE per
+model and pairwise comparisons of the models, with participant-bootstrap 
+confidence intervals for the latter.
 }
+\examples{
+# Create cross-validation results for two models and three participants, 
+# as would be written by cv_dataset
+output_dir <- file.path(tempdir(), "cv")
+dir.create(output_dir, showWarnings = FALSE)
+
+for(model in c("exponential", "quasi_hyperbolic")) {
+  write.csv(
+    data.frame(
+      participant_id = paste0("pp_", 1:3),
+      rmse_y1 = runif(3),
+      n_valid_folds_y1 = 5
+    ),
+    file.path(output_dir, paste0("my_data_", model, "_cv.csv")),
+    row.names = FALSE
+  )
+}
+
+# Summarize these results
+summarize_cv_dataset(
+  output_dir,
+  "my_data",
+  c("exponential", "quasi_hyperbolic"),
+  n_boot = 100
+)
+
+}
+\concept{cross_validate}

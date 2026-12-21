@@ -40,7 +40,10 @@ are actual covariances, not Cholesky factors.}
 \item{iterations}{Number of simulated datasets per participant.}
 
 \item{fx}{Optional named list of functions that each take a fit object and
-return one numeric statistic. No statistics are requested by default.}
+return one numeric statistic. Functions that have a \code{data} argument
+(e.g., \code{\link[discounting]{rsquared}}) also receive the simulated
+data on which the model was refitted. No statistics are requested by 
+default.}
 
 \item{dynamics}{Structure of the dynamical matrices.}
 
@@ -59,3 +62,4 @@ List with paired generating-parameter and recovered-parameter tables
 \description{
 Participant-based parameter recovery
 }
+\concept{simulation}

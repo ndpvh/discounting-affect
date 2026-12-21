@@ -5968,3 +5968,220 @@ test_that(
         }
     }
 )
+
+
+
+################################################################################
+# RBOUNDED
+
+test_that(
+    "rbounded: Errors and warnings",
+    {
+        # Lower and upper bounds of different lengths
+        expect_error(
+            rbounded(5, x = c(0.5, 0.5), lower = c(0, 0), upper = 1),
+            "Lower and upper bounds are not of the same length."
+        )
+
+        # Bounds of a different length than x
+        expect_error(
+            rbounded(5, x = 0.5, lower = c(0, 0), upper = c(1, 1)),
+            "Bounds are not of the same length as the provided vector."
+        )
+        expect_error(
+            rbounded(5, x = c(0.5, 0.5, 0.5), lower = c(0, 0), upper = c(1, 1)),
+            "Bounds are not of the same length as the provided vector."
+        )
+
+        # Values of x outside of the bounds
+        expect_error(
+            rbounded(5, x = c(0.5, 1.5), lower = c(0, 0), upper = c(1, 1)),
+            "Not all values of `x` fall within the provided bounds."
+        )
+        expect_error(
+            rbounded(5, x = c(-0.5, 0.5), lower = c(0, 0), upper = c(1, 1)),
+            "Not all values of `x` fall within the provided bounds."
+        )
+
+        # Negative standard deviation gives a warning
+        expect_warning(
+            rbounded(5, x = c(0.5, 0.5), lower = c(0, 0), upper = c(1, 1), sd = -1),
+            "Standard deviation is lower than 0. Using the default 0.25 instead."
+        )
+
+        # After the warning, the default sd = 0.25 is used
+        set.seed(1)
+        tst <- suppressWarnings(
+            rbounded(5, x = c(0.5, 0.5), lower = c(0, 0), upper = c(1, 1), sd = -1)
+        )
+
+        set.seed(1)
+        ref <- rbounded(5, x = c(0.5, 0.5), lower = c(0, 0), upper = c(1, 1), sd = 0.25)
+
+        expect_equal(tst, ref)
+    }
+)
+
+test_that(
+    "rbounded: Returns the mean values when sd = 0",
+    {
+        # Define a set of cases with different numbers of draws, different 
+        # lengths of x, and different bounds
+        cases <- list(
+            list(
+                n = 1, 
+                x = 0.5, 
+                lower = 0, 
+                upper = 1
+            ),
+            list(
+                n = 10, 
+                x = 0.5, 
+                lower = 0, 
+                upper = 1
+            ),
+            list(
+                n = 1, 
+                x = c(0.2, -1, 3), 
+                lower = c(0, -2, 1), 
+                upper = c(1, 0, 5)
+            ),
+            list(
+                n = 3, 
+                x = c(0.2, -1, 3), 
+                lower = c(0, -2, 1), 
+                upper = c(1, 0, 5)
+            ),
+            list(
+                n = 10, 
+                x = c(0.2, -1, 3, 0.9), 
+                lower = c(0, -2, 1, -1), 
+                upper = c(1, 0, 5, 1)
+            ),
+            list(
+                n = 2, 
+                x = c(-4, 0, 4), 
+                lower = rep(-5, 3), 
+                upper = rep(5, 3)
+            )
+        )
+
+        for(i in seq_along(cases)) {
+            case <- cases[[i]]
+
+            tst <- rbounded(
+                case$n, 
+                x = case$x, 
+                lower = case$lower, 
+                upper = case$upper, 
+                sd = 0
+            )
+
+            # Format: n rows, one column per value in x
+            expect_true(is.matrix(tst))
+            expect_equal(dim(tst), c(case$n, length(case$x)))
+
+            # Every row should equal x
+            ref <- matrix(
+                case$x, 
+                nrow = case$n, 
+                ncol = length(case$x), 
+                byrow = TRUE
+            )
+            expect_equal(tst, ref)
+        }
+    }
+)
+
+test_that(
+    "rbounded: Returns the bounds when x lies on the bounds",
+    {
+        tst <- rbounded(
+            4, 
+            x = c(0, 1, -5, 5), 
+            lower = c(0, 0, -5, -5), 
+            upper = c(1, 1, 5, 5)
+        )
+        ref <- matrix(
+            c(0, 1, -5, 5), 
+            nrow = 4, 
+            ncol = 4, 
+            byrow = TRUE
+        )
+
+        expect_equal(tst, ref)
+    }
+)
+
+test_that(
+    "rbounded: Compare adjust = TRUE and adjust = FALSE",
+    {
+        # When all values of x lie well within the bounds (i.e., their probit 
+        # transformation lies within [-3, 3]), adjusting should not change 
+        # anything: Same seed, same result
+        x <- c(0.2, -1, 3)
+        lower <- c(0, -2, 1)
+        upper <- c(1, 0, 5)
+
+        for(sd in c(0, 0.25, 1)) {
+            set.seed(1)
+            unadjusted <- rbounded(10, x, lower, upper, sd = sd, adjust = FALSE)
+
+            set.seed(1)
+            adjusted <- rbounded(10, x, lower, upper, sd = sd, adjust = TRUE)
+
+            expect_equal(adjusted, unadjusted)
+        }
+
+        # When values of x lie on the bounds, there is no variation when 
+        # adjust = FALSE, even when sd > 0: The values remain on the bounds
+        x <- c(0, 1, -5, 5)
+        lower <- c(0, 0, -5, -5)
+        upper <- c(1, 1, 5, 5)
+
+        set.seed(1)
+        unadjusted <- rbounded(50, x, lower, upper, sd = 1, adjust = FALSE)
+        expect_equal(
+            unadjusted, 
+            matrix(x, nrow = 50, ncol = length(x), byrow = TRUE)
+        )
+
+        # When adjust = TRUE, the values vary and lie strictly within the 
+        # bounds
+        set.seed(1)
+        adjusted <- rbounded(50, x, lower, upper, sd = 1, adjust = TRUE)
+        expect_equal(dim(adjusted), c(50, length(x)))
+        for(i in seq_along(x)) {
+            expect_true(all(adjusted[, i] > lower[i] & adjusted[, i] < upper[i]))
+            expect_true(sd(adjusted[, i]) > 0)
+        }
+
+        # With sd = 0 and adjust = TRUE, values on the bounds are moved to the 
+        # values that correspond to -3 and 3 in the real space
+        adjusted <- rbounded(5, x, lower, upper, sd = 0, adjust = TRUE)
+        expected <- lower + (upper - lower) * pnorm(c(-3, 3, -3, 3))
+        expect_equal(
+            adjusted, 
+            matrix(expected, nrow = 5, ncol = length(x), byrow = TRUE)
+        )
+
+        # Values that lie within the bounds but close to them (i.e., probit 
+        # transformation outside of [-3, 3]) are retained when adjust = FALSE
+        # and moved inward when adjust = TRUE
+        x <- c(1e-5, 1 - 1e-5, 0.5)
+        lower <- c(0, 0, 0)
+        upper <- c(1, 1, 1)
+
+        unadjusted <- rbounded(5, x, lower, upper, sd = 0, adjust = FALSE)
+        expect_equal(
+            unadjusted, 
+            matrix(x, nrow = 5, ncol = length(x), byrow = TRUE)
+        )
+
+        adjusted <- rbounded(5, x, lower, upper, sd = 0, adjust = TRUE)
+        expect_equal(
+            adjusted, 
+            matrix(c(pnorm(-3), pnorm(3), 0.5), nrow = 5, ncol = length(x), byrow = TRUE)
+        )
+    }
+)

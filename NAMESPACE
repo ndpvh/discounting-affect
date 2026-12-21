@@ -27,6 +27,7 @@ export(parameter_names)
 export(parameter_names_covariance)
 export(parameters)
 export(quasi_hyperbolic)
+export(rbounded)
 export(recovery)
 export(recovery_realistic)
 export(rsquared)
@@ -61,9 +62,13 @@ importFrom(methods,
   new
 )
 importFrom(stats,
+  complete.cases,
   cor,
   cov,
+  pnorm,
+  qnorm,
   quantile,
+  rnorm,
   runif,
   sd,
   setNames,

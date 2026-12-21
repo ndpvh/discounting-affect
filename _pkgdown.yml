@@ -48,5 +48,7 @@ reference:
   contents: has_concept("estimation")
 - title: Statistics
   contents: has_concept("statistics")
+- title: Cross-validation
+  contents: has_concept("cross_validate")
 - title: Utility
   contents: has_concept("utility")
