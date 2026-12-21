@@ -30,6 +30,9 @@ count_parameters(
   covariance = "symmetric",
   parameters_only = FALSE
 )
+
+# S4 method for class 'distributed_lag'
+count_parameters(model, covariance = "symmetric", parameters_only = FALSE, ...)
 ```
 
 ## Arguments

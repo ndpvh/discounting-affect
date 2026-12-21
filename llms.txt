@@ -82,22 +82,22 @@ data
 #> An object of class "dataset"
 #> 
 #> Slot "Y": 100x1matrix
-#>            [,1]
-#> [1,] -0.6385924
-#> [2,]  0.6127149
-#> [3,]  2.0039819
-#> [4,]  0.8967135
-#> [5,]  1.0728121
-#> [6,] -0.2112521
+#>           [,1]
+#> [1,] 1.8224800
+#> [2,] 2.2876249
+#> [3,] 0.5526312
+#> [4,] 1.0952476
+#> [5,] 0.5629432
+#> [6,] 0.6708209
 #> 
 #> Slot "X": 100x1matrix
 #>             [,1]
-#> [1,] -0.06953444
-#> [2,] -0.68335644
-#> [3,]  0.52909041
-#> [4,] -0.97749371
-#> [5,] -0.57327666
-#> [6,] -0.44036007
+#> [1,]  0.94243964
+#> [2,]  0.27665606
+#> [3,]  0.08947142
+#> [4,] -0.46019852
+#> [5,]  0.24481106
+#> [6,]  0.68778166
 ```
 
 To estimate parameters of a model based on observed data, we have to
@@ -126,16 +126,16 @@ result$model
 #> Number of parameters: 5
 #> 
 #> Parameters:
-#>   alpha: |  0.9999998  |
+#>   alpha: |  0.04762234  |
 #> 
-#>   beta: | 0.9666337 |
+#>   beta: | -0.6639515 |
 #> 
-#>   nu: | 0.1378622 |
+#>   nu: | 0.001217547 |
 #> 
-#>   kappa: | 1.00 |
+#>   kappa: | 0.04747696 |
 #> 
 #> 
-#> Covariance: | 0.8497178 |
+#> Covariance: | 1.642415 |
 ```
 
 ## Analyses
@@ -252,6 +252,15 @@ Mathematical Psychology*, Article 102856. doi:
 
 ## Model definition
 
+- [`distributed_lag-class`](https://github.com/ndpvh/discounting-affect/reference/distributed_lag-class.md)
+  : Distributed Lag Class
+
+- [`distributed_lag()`](https://github.com/ndpvh/discounting-affect/reference/distributed_lag.md)
+  :
+
+  Constructor for the
+  [`distributed_lag-class`](https://rdrr.io/pkg/discounting/man/distributed_lag-class.html)
+
 - [`double_exponential-class`](https://github.com/ndpvh/discounting-affect/reference/double_exponential-class.md)
   : Double-exponential Class
 
@@ -304,9 +313,12 @@ Mathematical Psychology*, Article 102856. doi:
 - [`predict(`*`<exponential>`*`)`](https://github.com/ndpvh/discounting-affect/reference/predict.md)
   [`predict(`*`<quasi_hyperbolic>`*`)`](https://github.com/ndpvh/discounting-affect/reference/predict.md)
   [`predict(`*`<double_exponential>`*`)`](https://github.com/ndpvh/discounting-affect/reference/predict.md)
+  [`predict(`*`<distributed_lag>`*`)`](https://github.com/ndpvh/discounting-affect/reference/predict.md)
   : Compute the model expectations
 - [`recovery()`](https://github.com/ndpvh/discounting-affect/reference/recovery.md)
   : Simulate and estimate a model
+- [`recovery_realistic()`](https://github.com/ndpvh/discounting-affect/reference/recovery_realistic.md)
+  : Participant-based parameter recovery
 - [`simulate(`*`<model>`*`)`](https://github.com/ndpvh/discounting-affect/reference/simulate.md)
   : Method for simulating from a model
 
@@ -314,6 +326,8 @@ Mathematical Psychology*, Article 102856. doi:
 
 - [`fit()`](https://github.com/ndpvh/discounting-affect/reference/fit.md)
   : Fit a model to data
+- [`initial_condition()`](https://github.com/ndpvh/discounting-affect/reference/initial_condition.md)
+  : Define an initial condition for the estimation procedure
 - [`objective_function()`](https://github.com/ndpvh/discounting-affect/reference/objective_function.md)
   : Objective function
 
@@ -327,6 +341,19 @@ Mathematical Psychology*, Article 102856. doi:
   : Compute the mean of the residuals
 - [`bic()`](https://github.com/ndpvh/discounting-affect/reference/bic.md)
   : Compute the \\BIC\\ based on \\SSE\\
+- [`rsquared()`](https://github.com/ndpvh/discounting-affect/reference/rsquared.md)
+  : Compute the \\R^2\\ of a fitted model
+
+## Cross-validation
+
+- [`cv_dataset()`](https://github.com/ndpvh/discounting-affect/reference/cv_dataset.md)
+  : Cross-validate models across participants in a dataset
+- [`cv_participant()`](https://github.com/ndpvh/discounting-affect/reference/cv_participant.md)
+  : Cross-validate one model for one participant
+- [`get_folds_function()`](https://github.com/ndpvh/discounting-affect/reference/get_folds_function.md)
+  : Select fold construction for a dataset
+- [`summarize_cv_dataset()`](https://github.com/ndpvh/discounting-affect/reference/summarize_cv_dataset.md)
+  : Summarize cross-validation results for one dataset
 
 ## Utility
 
@@ -352,6 +379,8 @@ Mathematical Psychology*, Article 102856. doi:
   : Get the names for the parameters in the covariance matrix
 - [`parameters()`](https://github.com/ndpvh/discounting-affect/reference/parameters.md)
   : Extract model parameters
+- [`rbounded()`](https://github.com/ndpvh/discounting-affect/reference/rbounded.md)
+  : Random draw from bounded distribution
 
 # Articles
 

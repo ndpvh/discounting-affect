@@ -13,3 +13,19 @@ Useful links:
 - <https://github.com/ndpvh/discounting-affect>
 
 - Report bugs at <https://github.com/ndpvh/discounting-affect/issues>
+
+## Author
+
+**Maintainer**: Niels Vanhasbroeck <niels.vanhasbroeck@gmail.com>
+([ORCID](https://orcid.org/0000-0002-7423-0090))
+
+Authors:
+
+- Niels Vanhasbroeck <niels.vanhasbroeck@gmail.com>
+  ([ORCID](https://orcid.org/0000-0002-7423-0090))
+
+- Matheus Nacif \[contributor\]
+
+- Robert Rotaru \[contributor\]
+
+- Shai Berger \[contributor\]

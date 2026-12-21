@@ -2,6 +2,15 @@
 
 ## Model definition
 
+- [`distributed_lag-class`](https://github.com/ndpvh/discounting-affect/reference/distributed_lag-class.md)
+  : Distributed Lag Class
+
+- [`distributed_lag()`](https://github.com/ndpvh/discounting-affect/reference/distributed_lag.md)
+  :
+
+  Constructor for the
+  [`distributed_lag-class`](https://rdrr.io/pkg/discounting/man/distributed_lag-class.html)
+
 - [`double_exponential-class`](https://github.com/ndpvh/discounting-affect/reference/double_exponential-class.md)
   : Double-exponential Class
 
@@ -54,9 +63,12 @@
 - [`predict(`*`<exponential>`*`)`](https://github.com/ndpvh/discounting-affect/reference/predict.md)
   [`predict(`*`<quasi_hyperbolic>`*`)`](https://github.com/ndpvh/discounting-affect/reference/predict.md)
   [`predict(`*`<double_exponential>`*`)`](https://github.com/ndpvh/discounting-affect/reference/predict.md)
+  [`predict(`*`<distributed_lag>`*`)`](https://github.com/ndpvh/discounting-affect/reference/predict.md)
   : Compute the model expectations
 - [`recovery()`](https://github.com/ndpvh/discounting-affect/reference/recovery.md)
   : Simulate and estimate a model
+- [`recovery_realistic()`](https://github.com/ndpvh/discounting-affect/reference/recovery_realistic.md)
+  : Participant-based parameter recovery
 - [`simulate(`*`<model>`*`)`](https://github.com/ndpvh/discounting-affect/reference/simulate.md)
   : Method for simulating from a model
 
@@ -64,6 +76,8 @@
 
 - [`fit()`](https://github.com/ndpvh/discounting-affect/reference/fit.md)
   : Fit a model to data
+- [`initial_condition()`](https://github.com/ndpvh/discounting-affect/reference/initial_condition.md)
+  : Define an initial condition for the estimation procedure
 - [`objective_function()`](https://github.com/ndpvh/discounting-affect/reference/objective_function.md)
   : Objective function
 
@@ -77,6 +91,19 @@
   : Compute the mean of the residuals
 - [`bic()`](https://github.com/ndpvh/discounting-affect/reference/bic.md)
   : Compute the \\BIC\\ based on \\SSE\\
+- [`rsquared()`](https://github.com/ndpvh/discounting-affect/reference/rsquared.md)
+  : Compute the \\R^2\\ of a fitted model
+
+## Cross-validation
+
+- [`cv_dataset()`](https://github.com/ndpvh/discounting-affect/reference/cv_dataset.md)
+  : Cross-validate models across participants in a dataset
+- [`cv_participant()`](https://github.com/ndpvh/discounting-affect/reference/cv_participant.md)
+  : Cross-validate one model for one participant
+- [`get_folds_function()`](https://github.com/ndpvh/discounting-affect/reference/get_folds_function.md)
+  : Select fold construction for a dataset
+- [`summarize_cv_dataset()`](https://github.com/ndpvh/discounting-affect/reference/summarize_cv_dataset.md)
+  : Summarize cross-validation results for one dataset
 
 ## Utility
 
@@ -102,3 +129,5 @@
   : Get the names for the parameters in the covariance matrix
 - [`parameters()`](https://github.com/ndpvh/discounting-affect/reference/parameters.md)
   : Extract model parameters
+- [`rbounded()`](https://github.com/ndpvh/discounting-affect/reference/rbounded.md)
+  : Random draw from bounded distribution

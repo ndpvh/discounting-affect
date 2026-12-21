@@ -45,5 +45,5 @@ fitobj <- fit(
 
 # Compute the autocorrelation based on this fitobj
 autocorrelation(fitobj)
-#> [1] -0.1739893
+#> [1] -0.1739945
 ```

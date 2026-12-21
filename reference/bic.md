@@ -38,5 +38,5 @@ fitobj <- fit(
 
 # Compute the BIC based on this fitobj
 bic(fitobj)
-#> [1] 14.86431
+#> [1] 14.86435
 ```

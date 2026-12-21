@@ -40,5 +40,5 @@ fitobj <- fit(
 
 # Compute the autocorrelation based on this fitobj
 bias(fitobj)
-#> [1] -0.0001269307
+#> [1] -0.000134581
 ```

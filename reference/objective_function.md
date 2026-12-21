@@ -110,7 +110,7 @@ objective_function(
   data,
   c(1, 2, 0.75)
 )
-#> [1] 173.0014
+#> [1] 299.0193
 
 # Evaluate the objective function when using exactly the model and the 
 # parameters that generated the data
@@ -119,5 +119,5 @@ objective_function(
   data,
   c(1, 2, 0.75, 0.5)
 )
-#> [1] 116.4018
+#> [1] 79.94534
 ```

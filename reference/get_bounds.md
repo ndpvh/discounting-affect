@@ -36,6 +36,16 @@ get_bounds(
   lower = NULL,
   upper = NULL
 )
+
+# S4 method for class 'distributed_lag'
+get_bounds(
+  model,
+  covariance = "symmetric",
+  parameters_only = TRUE,
+  lower = NULL,
+  upper = NULL,
+  ...
+)
 ```
 
 ## Arguments
@@ -107,10 +117,10 @@ get_bounds(
   parameters_only = FALSE
 )
 #> $lower
-#> [1] -1e+00 -5e+00  0e+00  1e-05
+#> [1] -1e+00 -5e+00  1e-03  1e-05
 #> 
 #> $upper
-#> [1] 1 5 1 1
+#> [1] 1.000 5.000 0.999 1.000
 #> 
 
 # Get the bounds for the model when specifying your personal lower and upper

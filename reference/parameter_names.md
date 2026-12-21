@@ -30,6 +30,9 @@ parameter_names(
   covariance = "symmetric",
   parameters_only = TRUE
 )
+
+# S4 method for class 'distributed_lag'
+parameter_names(model, covariance = "symmetric", parameters_only = TRUE, ...)
 ```
 
 ## Arguments

@@ -37,6 +37,16 @@ index(
   cholesky = TRUE,
   ...
 )
+
+# S4 method for class 'distributed_lag'
+index(
+  model,
+  dynamics = "isotropic",
+  parameters_only = TRUE,
+  full = TRUE,
+  cholesky = TRUE,
+  ...
+)
 ```
 
 ## Arguments

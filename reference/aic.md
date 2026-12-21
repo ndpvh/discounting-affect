@@ -38,5 +38,5 @@ fitobj <- fit(
 
 # Compute the AIC based on this fitobj
 aic(fitobj)
-#> [1] 13.80677
+#> [1] 13.71471
 ```

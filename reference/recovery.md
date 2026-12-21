@@ -65,12 +65,15 @@ recovery(
 - fx:
 
   Named list of functions that take the output of the estimation
-  procedure and summarize it in a way. The function should only take in
-  a single argument, it being the output
-  of[`fit`](https://github.com/ndpvh/discounting-affect/reference/fit.md),
-  and should return a single value. Examples of functions that may be
-  useful to include are estimates of \\AIC\\ and \\BIC\\. Defaults to an
-  empty list.
+  procedure and summarize it in a way. The function should take in the
+  output of
+  [`fit`](https://github.com/ndpvh/discounting-affect/reference/fit.md)
+  as its first argument and should return a single value. If the
+  function additionally has an argument `data`, the simulated dataset on
+  which the model was estimated is passed to it as well (e.g.,
+  [`rsquared`](https://github.com/ndpvh/discounting-affect/reference/rsquared.md)).
+  Examples of functions that may be useful to include are estimates of
+  \\AIC\\ and \\BIC\\. Defaults to an empty list.
 
 - X:
 
@@ -161,50 +164,60 @@ recovery(
   itermax = 25,
   trace = FALSE
 )
-#>   1                    
+#> 
+  1                    
 #> Warning: unknown names in control: itermax
-#>   2                    
+#> 
+  2                    
 #> Warning: unknown names in control: itermax
-#>   3                    
+#> 
+  3                    
 #> Warning: unknown names in control: itermax
-#>   4                    
+#> 
+  4                    
 #> Warning: unknown names in control: itermax
-#>   5                    
+#> 
+  5                    
 #> Warning: unknown names in control: itermax
-#>   6                    
+#> 
+  6                    
 #> Warning: unknown names in control: itermax
-#>   7                    
+#> 
+  7                    
 #> Warning: unknown names in control: itermax
-#>   8                    
+#> 
+  8                    
 #> Warning: unknown names in control: itermax
-#>   9                    
+#> 
+  9                    
 #> Warning: unknown names in control: itermax
-#>   10                    
+#> 
+  10                    
 #> Warning: unknown names in control: itermax
 #> $simulate
-#>        alpha_1    beta_11   gamma_11    sigma_11
-#> 1   0.24504259 -4.5293000 0.88412701 0.097578675
-#> 2  -0.04115010  2.3078453 0.06877967 0.110370136
-#> 3   0.11051237 -0.6077674 0.47360821 0.372355005
-#> 4   0.77387758 -3.5436484 0.32568980 0.578440698
-#> 5  -0.64474701 -4.7579667 0.48087282 0.100249275
-#> 6   0.05417916  3.2076547 0.30601955 0.467287591
-#> 7  -0.91684856 -1.0161143 0.72917722 0.089710025
-#> 8   0.14873823  0.5490381 0.94520573 0.003740364
-#> 9   0.58508225  2.3261442 0.42377234 0.064595671
-#> 10 -0.89136071  1.8740881 0.61532261 0.689122244
+#>        alpha_1    beta_11    gamma_11   sigma_11
+#> 1   0.53695037  2.2154394 0.022966856 0.14765134
+#> 2   0.86017039 -4.4066647 0.320740206 0.96430158
+#> 3   0.71714989 -1.4595655 0.580737810 0.60423057
+#> 4   0.04900596  2.8833509 0.489174475 0.64684467
+#> 5  -0.25157239 -4.6839235 0.122464146 0.04334646
+#> 6   0.76427866 -2.8849322 0.283830304 0.36607427
+#> 7   0.78980136  2.7977305 0.229686864 0.15570168
+#> 8  -0.74556566  2.9568844 0.191389656 0.82048537
+#> 9   0.45654421 -0.2737825 0.916250912 0.09383665
+#> 10 -0.58829064 -4.9993409 0.005337048 0.01359942
 #> 
 #> $fit
-#>       alpha_1    beta_11  gamma_11     sigma_11    objective       aic
-#> 1   0.9999971 -1.3311063 1.0000000 12.226183908 353.48895435 13.867852
-#> 2  -0.9999996 -0.3183056 1.0000000  6.097348245 147.01806184 12.990555
-#> 3   0.1450451 -0.6877502 0.5863918  0.262179160   6.29229987  9.839327
-#> 4   0.9711924 -3.6113141 0.3586619  0.422365176  10.13676423 10.316169
-#> 5  -0.4754435 -4.8501902 0.4980926  0.070943992   1.70265756  8.532190
-#> 6  -0.1245574  3.0965876 0.3462607  0.582538128  13.98092087 10.637694
-#> 7  -0.9203495 -1.0792367 0.7196410  0.115101136   2.76242777  9.016110
-#> 8   0.1591878  0.5372447 0.9480032  0.001345411   0.03229047  4.567017
-#> 9   0.5738375  2.3408674 0.3955073  0.064092024   1.53820886  8.430619
-#> 10 -0.8216340  1.9955956 0.5982129  0.760980921  18.26354225 10.904907
+#>        alpha_1    beta_11   gamma_11   sigma_11  objective       aic
+#> 1   0.52744430  2.2136857 0.05621419 0.13807869  3.3139156  9.198130
+#> 2   0.92675415 -4.4648961 0.26190687 0.34496644  8.2791947 10.113746
+#> 3   0.82895554 -1.4933889 0.68000774 0.59124114 14.1897873 10.652522
+#> 4  -0.09896713  2.7087652 0.47372617 0.59896745 14.3752189 10.665506
+#> 5  -0.27884304 -4.6514319 0.12191590 0.03052626  0.7329008  7.689255
+#> 6   0.96171974 -3.0386898 0.30647338 0.28500243  6.8400591  9.922796
+#> 7   0.91159033  2.7145574 0.22460251 0.23041381  5.5299327  9.710176
+#> 8  -0.79624610  2.9703950 0.14606690 0.87859669 21.0863207 11.048625
+#> 9   0.77226001 -0.1582322 0.72761790 0.11747010  2.8192826  9.036482
+#> 10 -0.54694404 -4.9968929 0.00555779 0.01264386  0.3039241  6.809023
 #> 
 ```

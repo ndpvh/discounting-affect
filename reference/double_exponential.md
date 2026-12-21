@@ -56,7 +56,10 @@ double_exponential(
 ## Value
 
 Instance of
-[`double_exponential-class`](https://github.com/ndpvh/discounting-affect/reference/double_exponential-class.md)
+[`double_exponential-class`](https://github.com/ndpvh/discounting-affect/reference/double_exponential-class.md).
+Note that if the eigenvalues of \\\Gamma\\ are larger than those of
+\\N\\, the two are switched in order and \\\omega\\ is adjusted to fit
+this switch
 
 ## Details
 
@@ -114,11 +117,12 @@ the model:
 - The eigenvalues \\\lambda_i\\ of \\\Gamma\\ and \\N\\ should all lie
   between 0 and 1, or \\\lambda_i \in \[0, 1)\\, a restriction that
   imposes exponential decay rather than sawtooth or more complex
-  dynamics
+  dynamics. We furthermore restrict the average eigenvalues
+  \\\lambda_i\\ of \\\Gamma\\ \< \\N\\, ensuring the latter on average
+  represents long-term memory processes.
 
-- The weight \\\omega\\ should lie between 0 and 0.5, or \\\omega \in
-  \[0, 0.5\]\\, a restriction that is imposed to ensure recoverability
-  of the model
+- The weight \\\omega\\ should lie between 0 and 1, or \\\omega \in \[0,
+  1\]\\
 
 - The covariance matrix \\\Sigma\\ should be positive definite, as
   explained above
@@ -140,8 +144,8 @@ double_exponential(
     "alpha" = numeric(2),
     "beta" = diag(2) * 2,
     "omega" = 0.25,
-    "gamma" = diag(2) * 0.75,
-    "nu" = diag(2) * 0.5
+    "gamma" = diag(2) * 0.5,
+    "nu" = diag(2) * 0.75
   ),
   covariance = diag(2)
 )
@@ -160,11 +164,11 @@ double_exponential(
 #> 
 #>   omega: |  0.25  |
 #> 
-#>   gamma: | 0.75  0.00 |
-#>          | 0.00  0.75 |
+#>   gamma: | 0.50  0.00 |
+#>          | 0.00  0.50 |
 #> 
-#>   nu: | 0.50  0.00 |
-#>       | 0.00  0.50 |
+#>   nu: | 0.75  0.00 |
+#>       | 0.00  0.75 |
 #> 
 #> 
 #> Covariance: | 1.00  0.00 |

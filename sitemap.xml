@@ -13,9 +13,13 @@
 <url><loc>https://github.com/ndpvh/discounting-affect/reference/check_bound_length.html</loc></url>
 <url><loc>https://github.com/ndpvh/discounting-affect/reference/count_covariance.html</loc></url>
 <url><loc>https://github.com/ndpvh/discounting-affect/reference/count_parameters.html</loc></url>
+<url><loc>https://github.com/ndpvh/discounting-affect/reference/cv_dataset.html</loc></url>
+<url><loc>https://github.com/ndpvh/discounting-affect/reference/cv_participant.html</loc></url>
 <url><loc>https://github.com/ndpvh/discounting-affect/reference/dataset-class.html</loc></url>
 <url><loc>https://github.com/ndpvh/discounting-affect/reference/dataset.html</loc></url>
 <url><loc>https://github.com/ndpvh/discounting-affect/reference/discounting-package.html</loc></url>
+<url><loc>https://github.com/ndpvh/discounting-affect/reference/distributed_lag-class.html</loc></url>
+<url><loc>https://github.com/ndpvh/discounting-affect/reference/distributed_lag.html</loc></url>
 <url><loc>https://github.com/ndpvh/discounting-affect/reference/double_exponential-class.html</loc></url>
 <url><loc>https://github.com/ndpvh/discounting-affect/reference/double_exponential.html</loc></url>
 <url><loc>https://github.com/ndpvh/discounting-affect/reference/exponential-class.html</loc></url>
@@ -25,9 +29,11 @@
 <url><loc>https://github.com/ndpvh/discounting-affect/reference/generate_parameters.html</loc></url>
 <url><loc>https://github.com/ndpvh/discounting-affect/reference/get_bounds.html</loc></url>
 <url><loc>https://github.com/ndpvh/discounting-affect/reference/get_bounds_covariance.html</loc></url>
+<url><loc>https://github.com/ndpvh/discounting-affect/reference/get_folds_function.html</loc></url>
 <url><loc>https://github.com/ndpvh/discounting-affect/reference/index-topic.html</loc></url>
 <url><loc>https://github.com/ndpvh/discounting-affect/reference/index.html</loc></url>
 <url><loc>https://github.com/ndpvh/discounting-affect/reference/index_covariance.html</loc></url>
+<url><loc>https://github.com/ndpvh/discounting-affect/reference/initial_condition.html</loc></url>
 <url><loc>https://github.com/ndpvh/discounting-affect/reference/model-class.html</loc></url>
 <url><loc>https://github.com/ndpvh/discounting-affect/reference/model.html</loc></url>
 <url><loc>https://github.com/ndpvh/discounting-affect/reference/objective_function.html</loc></url>
@@ -37,7 +43,11 @@
 <url><loc>https://github.com/ndpvh/discounting-affect/reference/predict.html</loc></url>
 <url><loc>https://github.com/ndpvh/discounting-affect/reference/quasi_hyperbolic-class.html</loc></url>
 <url><loc>https://github.com/ndpvh/discounting-affect/reference/quasi_hyperbolic.html</loc></url>
+<url><loc>https://github.com/ndpvh/discounting-affect/reference/rbounded.html</loc></url>
 <url><loc>https://github.com/ndpvh/discounting-affect/reference/recovery.html</loc></url>
+<url><loc>https://github.com/ndpvh/discounting-affect/reference/recovery_realistic.html</loc></url>
+<url><loc>https://github.com/ndpvh/discounting-affect/reference/rsquared.html</loc></url>
 <url><loc>https://github.com/ndpvh/discounting-affect/reference/simulate.html</loc></url>
+<url><loc>https://github.com/ndpvh/discounting-affect/reference/summarize_cv_dataset.html</loc></url>
 </urlset>
 
