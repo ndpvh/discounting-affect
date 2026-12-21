@@ -657,7 +657,7 @@ setMethod(
 #' parameters. Uses the same defaults as \code{\link[discounting]{get_bounds}}.
 #' @param lags Integer denoting the number of lags of the long \eqn{VARX(p)}
 #' in the first step of the \code{"hannan_rissanen"} method. Ignored when 
-#' \code{method = "varx"}. Defaults to \code{5}.
+#' \code{method = "varx"}. Defaults to \code{10}.
 #' @param ... Additional arguments passed on to the methods.
 #' 
 #' @return Numeric vector containing the starting values of the parameters, in
@@ -716,7 +716,7 @@ setMethod(
              dynamics = "isotropic",
              lower = NULL,
              upper = NULL,
-             lags = 5) {
+             lags = 10) {
         
         check <- check_initial_conditions(
             model, 
@@ -945,7 +945,7 @@ setMethod(
              dynamics = "isotropic",
              lower = NULL,
              upper = NULL,
-             lags = 5) {
+             lags = 10) {
         
         check <- check_initial_conditions(
             model, 
@@ -1201,6 +1201,358 @@ setMethod(
         # Combine everything in the vector to be used in the optimization and
         # make them fall within the bounds to ensure a good estimation
         parameters <- c(alpha, beta, nu, kappa)
+        parameters <- pmax(parameters, bounds$lower) |> 
+            pmin(bounds$upper)
+
+        return(parameters)
+    }
+)
+
+#' @rdname initial_condition
+#' 
+#' @export 
+setMethod(
+    "initial_condition",
+    c("double_exponential", "dataset"),
+    function(model, 
+             data,
+             method = "varx",
+             dynamics = "isotropic",
+             lower = NULL,
+             upper = NULL,
+             lags = 10) {
+        
+        check <- check_initial_conditions(
+            model, 
+            data, 
+            method = method, 
+            dynamics = dynamics, 
+            lower = lower, 
+            upper = upper, 
+            lags = lags
+        )
+
+        # Extract the dimensionalities
+        d <- model@d
+        k <- model@k
+
+        # Extract the data and define the number of rows
+        X <- data@X
+        Y <- data@Y
+        N <- nrow(Y)
+
+        # Retrieve the bounds of the model parameters. Used to make estimates 
+        # fall within their model-determined bounds
+        bounds <- get_bounds(
+            model,
+            dynamics = dynamics,
+            lower = lower,
+            upper = upper,
+            parameters_only = TRUE
+        )
+
+        # Define a fallback for the initial conditions, here NAs. Forces the 
+        # researcher to define their own way of dealing with non-determined 
+        # initial conditions.
+        fallback <- rep(NA_real_, times = length(bounds$lower))
+        
+        
+        
+        # Analyis 1: Hannan-Rissanen.
+        if(method == "hannan_rissanen") {
+            # Define the lagged versions of the dependent variables Y and the 
+            # predictor variables X to be used for the estimation of the long-run
+            # VARX
+            Y_lagged <- lapply(
+                seq_len(lags), 
+                function(t) rbind(
+                    matrix(NA_real_, nrow = t, ncol = ncol(Y)), 
+                    Y[seq_len(N - t), , drop = FALSE]
+                )
+            )
+            X_lagged <- lapply(
+                seq_len(lags), 
+                function(t) rbind(
+                    matrix(NA_real_, nrow = t, ncol = ncol(X)), 
+                    X[seq_len(N - t), , drop = FALSE]
+                )
+            )
+
+            # Bind these together in a big matrix Z that will serve as the 
+            # predictor matrix in the least-squares estimation procedure
+            Z <- cbind(
+                1,
+                do.call("cbind", Y_lagged),
+                X,
+                do.call("cbind", X_lagged)
+            )
+
+            # Delete NAs from this matrix Z, dealing with complete cases only
+            idx <- stats::complete.cases(Z, Y)
+            Z_c <- Z[idx, , drop = FALSE]
+
+            # If there are too few datapoints left, throw a warning
+            if(nrow(Z_c) <= ncol(Z_c)) {
+                warning(
+                    paste(
+                        "Too few non-missing values to estimate the long-run VARX.",
+                        "Returning NA."
+                    )
+                )
+
+                return(fallback)
+            }
+
+            # Perform the actual estimation using the analytic result of the 
+            # least-squares procedure. Check whether the system is sufficiently
+            # defined. If not, throw a warning and return the fallback
+            coefficients <- tryCatch(
+                solve(t(Z_c) %*% Z_c) %*% t(Z_c) %*% Y[idx, , drop = FALSE], 
+                error = function(e) NA
+            )
+
+            # Yet another warning, this time looking at the values of the 
+            # coefficients themselves
+            if(any(is.na(coefficients))) {
+                warning(
+                    paste(
+                        "The long VARX in the Hannan-Rissanen procedure is rank",
+                        "deficient. Returning NA."
+                    )
+                )
+
+                return(fallback)
+            }
+
+            # Define the innovations using the coefficients estimated in the 
+            # first step
+            E <- Y - Z %*% coefficients
+            
+            # With this, we're ready for step 2: Estimating the VARMAX(2, 2, 1)
+            # for the double-exponential discounting model, containing 2 lags 
+            # in y, 2 lags in the moving average, and 1 lag in x (so x_t and 
+            # x_{t - 1})
+            Z_1 <- lapply(
+                list(Y, X, E), 
+                function(Z) rbind(
+                    matrix(NA_real_, nrow = 1, ncol = ncol(Z)), 
+                    Z[seq_len(N - 1), , drop = FALSE]
+                )
+            )
+            Z_2 <- lapply(
+                list(Y, E), 
+                function(Z) rbind(
+                    matrix(NA_real_, nrow = 2, ncol = ncol(Z)), 
+                    Z[seq_len(N - 2), , drop = FALSE]
+                )
+            )
+            Z <- cbind(1, Z_1[[1]], Z_2[[1]], X, Z_1[[2]], Z_1[[3]], Z_2[[2]])
+
+            # Only consider complete cases again and reperform the estimation 
+            # procedure
+            idx <- stats::complete.cases(Z, Y)
+            Z_c <- Z[idx, , drop = FALSE]
+
+            # If there are too few datapoints left, throw a warning
+            if(nrow(Z_c) <= ncol(Z_c)) {
+                warning(
+                    paste(
+                        "Too few non-missing values to estimate the VARMAX.",
+                        "Returning NA."
+                    )
+                )
+
+                return(fallback)
+            }
+
+            coefficients <- tryCatch(
+                solve(t(Z_c) %*% Z_c) %*% t(Z_c) %*% Y[idx, , drop = FALSE], 
+                error = function(e) NA
+            )
+
+
+        
+        # Analysis 2: Using the VARX
+        } else {
+            # Define the lagged versions of the dependent variables Y and the 
+            # predictor variables X 
+            Y_lagged <- lapply(
+                1:2, 
+                function(t) rbind(
+                    matrix(NA_real_, nrow = t, ncol = ncol(Y)), 
+                    Y[seq_len(N - t), , drop = FALSE]
+                )
+            )
+            X_lagged <- rbind(
+                matrix(NA_real_, nrow = 1, ncol = ncol(X)), 
+                X[seq_len(N - 1), , drop = FALSE]
+            )
+            
+            # Bind the predictors together in a big matrix Z that will serve as
+            # the predictor matrix in the least-squares estimation procedure
+            Z <- cbind(
+                1,
+                Y_lagged[[1]],
+                Y_lagged[[2]],
+                X,
+                X_lagged
+            )
+
+            # Delete NAs from this matrix Z, dealing with complete cases only
+            idx <- stats::complete.cases(Z, Y)
+            Z_c <- Z[idx, , drop = FALSE]
+
+            # If there are too few datapoints left, throw a warning
+            if(nrow(Z_c) <= ncol(Z_c)) {
+                warning(
+                    paste(
+                        "Too few non-missing values to estimate the VARX.",
+                        "Returning NA."
+                    )
+                )
+
+                return(fallback)
+            }
+
+            # Perform the actual estimation using the analytic result of the 
+            # least-squares procedure
+            coefficients <- tryCatch(
+                solve(t(Z_c) %*% Z_c) %*% t(Z_c) %*% Y[idx, , drop = FALSE], 
+                error = function(e) NA
+            )
+        }
+
+        # Check rank deficiency
+        if(any(is.na(coefficients))) {
+            warning("The estimation procedure is rank deficient. Returning NA.")
+
+            return(fallback)
+        }
+
+        # Extract the parameters of the VARX or VARMAX, each in the shape of the
+        # model (rows are the dependent variables)
+        delta <- coefficients[1, ]
+        theta_1 <- coefficients[1 + 1:d, , drop = FALSE] |> 
+            t()
+        theta_2 <- coefficients[1 + d + 1:d, , drop = FALSE] |> 
+            t()
+        beta_0 <- coefficients[1 + 2 * d + 1:k, , drop = FALSE] |> 
+            t()
+        beta_1 <- coefficients[1 + 2 * d + k + 1:k, , drop = FALSE] |> 
+            t()
+
+        # Transform the parameters. Specifically, use the following mappings:
+        #   - \alpha = (I - \Theta_1 - \Theta_2)^{-1} \delta
+        #   - B = beta_0
+        #   - \omega = (\Gamma + N)^{-1} (\Gamma B - B_1) (B_0 B_0^T)^{-1}
+        #
+        # For the recovery of \Gamma and N, we need to use a trick. Specifically,
+        # we can rewrite the pair of equations 
+        #   \Theta_1 = \Gamma + N 
+        #   \Theta_2 = -\Gamma N
+        #
+        # To a quadratic for \Gamma, so that we have to solve 
+        #   \Gamma^2 - \Gamma \Theta_1 - \Theta_2 = 0
+        #
+        # To do this, we have to perform the following steps: 
+        #   1. Derive the eigenvectors for \Theta_1
+        #   2. Transform \Theta_2 to the same basis by using -Q^{-1} \Theta_2 Q
+        #   3. Take its diagonal elements
+        #   4. Solve the quadratic per eigen-dimension
+        #   5. Transform back to the real space
+        #
+        # In this computation, we discard complex values.
+        alpha <- solve(diag(d) - theta_1 - theta_2) %*% delta 
+        beta <- beta_0 
+
+        # Step 1: Derive the eigenvectors and eigenvalues
+        Q <- eigen(theta_1)
+        L <- Q$values 
+        Q <- Q$vectors 
+
+        # Step 2 & 3: Transform \Theta_2 and get its diagonal elements
+        th <- (- solve(Q) %*% theta_2 %*% Q) |> 
+            diag()
+
+        # Step 4: Solve the quadratic. First, we compute the discriminant in the 
+        # eigenspace, apply the formula for. One discriminant per dimension of 
+        # the model (d)
+        D <- L^2 - 4 * th
+        gamma <- (L - sqrt(as.complex(D))) / 2
+
+        # Step 5: Transform back to the real space and derive N
+        gamma <- Q %*% diag(gamma, nrow = d, ncol = d) %*% solve(Q)
+        gamma <- Re(gamma)
+
+        nu <- Re(theta_1 - gamma)
+
+        # Derive omega through least squares estimation, reworking the equation
+        # for beta_1, so that:
+        #    B_1 = -(\omega N + (1 - \omega) \Gamma) B_0
+        #
+        # Calling Y = B_1 + \Gamma B_0 and X = - (N - \Gamma) B_0, then we can 
+        # derive \omega for each independent variable k and each dimension d
+        # using the least squares. We then use the mean to derive a single 
+        # value across dimensions. If the system is computationally singular 
+        # (e.g., because there is not difference between N and \Gamma, or because
+        # the slopes are almost 0), then we use the default 0.5 as estimate for 
+        # omega
+        #
+        # Least-squares is computed in a scalar-type of way, treating each entry
+        # in each matrices Y and X as a separate observations defined by an 
+        # unknown slope \omega.
+        Y <- beta_1 + gamma %*% beta_0 
+        X <- - (nu - gamma) %*% beta_0 
+
+        omega <- tryCatch(
+            sum(X * Y) / sum(X^2), 
+            error = function(e) 0.5
+        )
+
+        # Restrict gamma and nu to the structure in `dynamics`
+        Gamma <- gamma
+        Nu <- nu
+        if(dynamics == "isotropic") {
+            gamma <- diag(gamma) |> 
+                as.numeric()
+            nu <- diag(nu) |> 
+                as.numeric()
+
+        } else if(dynamics == "symmetric") {
+            gamma <- (gamma + t(gamma)) / 2
+            gamma <- gamma[lower.tri(gamma, diag = TRUE)]
+
+            nu <- (nu + t(nu)) / 2
+            nu <- nu[lower.tri(nu, diag = TRUE)]
+
+        } else {
+            gamma <- gamma |> 
+                as.numeric()
+            nu <- nu |> 
+                as.numeric()
+
+        }
+
+        # Ensure that gamma is the faster of the two processes, using the same
+        # rule as in `fill`: If the mean of the eigenvalues of gamma is larger 
+        # than that of nu, switch them around and adjust omega accordingly
+        if(mean(Re(eigen(Gamma)$values)) > mean(Re(eigen(Nu)$values))) {
+            gamma_old <- gamma
+            gamma <- nu
+            nu <- gamma_old
+
+            omega <- 1 - omega
+        }
+
+        # Combine everything in the vector to be used in the optimization and
+        # make them fall within the bounds to ensure a good estimation
+        parameters <- c(
+            as.numeric(alpha), 
+            as.numeric(beta), 
+            omega, 
+            gamma, 
+            nu
+        )
         parameters <- pmax(parameters, bounds$lower) |> 
             pmin(bounds$upper)
 

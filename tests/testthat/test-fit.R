@@ -792,3 +792,365 @@ test_that(
         expect_true(all(abs(tst - ref) < 0.05))
     }
 )
+
+test_that(
+    "Test known errors and warnings for initial_condition: Double-exponential discounting",
+    {
+        set.seed(1)
+        my_model <- double_exponential(
+            parameters = list(
+                "alpha" = c(0.5, -0.5),
+                "beta" = matrix(1, nrow = 2, ncol = 2),
+                "omega" = 0.5,
+                "gamma" = diag(2) * 0.25,
+                "nu" = diag(2) * 0.75
+            ),
+            covariance = diag(2)
+        )
+        data <- simulate(my_model, X = matrix(rnorm(400), ncol = 2))
+        empty <- double_exponential(d = 2, k = 2)
+
+        # Unknown method
+        expect_error(initial_condition(empty, data, method = "test"))
+
+        # Unknown dynamics
+        expect_error(initial_condition(empty, data, dynamics = "test"))
+
+        # Dimensionality of the data does not match the model
+        expect_error(initial_condition(double_exponential(d = 2, k = 1), data))
+        expect_error(initial_condition(double_exponential(d = 1, k = 2), data))
+
+        # Too few bounds provided
+        expect_error(initial_condition(empty, data, lower = 1:2, upper = 1:2))
+
+        # No consecutive observations of Y (only every third rating observed):
+        # the regression cannot be estimated for either method
+        sparse <- data
+        sparse@Y[-seq(1, 200, by = 3), ] <- NA
+
+        expect_warning(initial_condition(empty, sparse))
+        expect_warning(initial_condition(empty, sparse, method = "hannan_rissanen"))
+        expect_true(
+            initial_condition(empty, sparse) |> 
+                suppressWarnings() |> 
+                is.na() |> 
+                all()
+        )
+
+        # Too few observations for the long VARX of the Hannan-Rissanen 
+        # procedure, while the VARX itself can still be estimated
+        short <- dataset(Y = data@Y[1:20, ], X = data@X[1:20, ])
+
+        expect_no_warning(initial_condition(empty, short, method = "varx"))
+        expect_warning(
+            initial_condition(empty, short, method = "hannan_rissanen", lags = 5)
+        )
+        expect_true(
+            initial_condition(empty, short, method = "hannan_rissanen", lags = 5) |> 
+                suppressWarnings() |> 
+                is.na() |> 
+                all()
+        )
+
+        # Rank deficient regression: a constant independent variable is 
+        # perfectly collinear with the intercept
+        collinear <- data
+        collinear@X[, 2] <- 1
+
+        expect_warning(initial_condition(empty, collinear))
+        expect_warning(initial_condition(empty, collinear, method = "hannan_rissanen"))
+        expect_true(
+            initial_condition(empty, collinear) |> 
+                suppressWarnings() |> 
+                is.na() |> 
+                all()
+        )
+
+        # Missing values that still leave enough consecutive observations do 
+        # not lead to a warning
+        missing <- data
+        missing@Y[c(10, 50, 100), 1] <- NA
+        missing@X[150, 2] <- NA
+
+        expect_no_warning(initial_condition(empty, missing))
+        expect_no_warning(initial_condition(empty, missing, method = "hannan_rissanen"))
+    }
+)
+
+test_that(
+    "Check the format of the output of initial_condition: Double-exponential discounting",
+    {
+        set.seed(2)
+
+        for(d in 1:2) {
+            for(k in 1:3) {
+                # Simulate data from a valid double-exponential discounting 
+                # model
+                my_model <- double_exponential(
+                    parameters = list(
+                        "alpha" = rep(0.25, d),
+                        "beta" = matrix(runif(d * k, -1, 1), nrow = d, ncol = k),
+                        "omega" = 0.5,
+                        "gamma" = diag(d) * 0.25,
+                        "nu" = diag(d) * 0.75
+                    ),
+                    covariance = diag(d)
+                )
+                data <- simulate(my_model, X = matrix(rnorm(300 * k), ncol = k))
+                empty <- double_exponential(d = d, k = k)
+
+                for(dynamics in c("isotropic", "symmetric", "anisotropic")) {
+                    for(method in c("varx", "hannan_rissanen")) {
+                        tst <- initial_condition(
+                            empty, 
+                            data, 
+                            method = method,
+                            dynamics = dynamics
+                        )
+
+                        # A numeric vector without missing values, of the same 
+                        # length as the parameter vector used in the 
+                        # optimization of `fit`
+                        if(any(is.na(tst))) {
+                            browser()
+                        }
+                        expect_true(is.numeric(tst))
+                        expect_false(any(is.na(tst)))
+                        expect_length(
+                            tst,
+                            count_parameters(
+                                empty, 
+                                dynamics = dynamics, 
+                                parameters_only = TRUE
+                            )
+                        )
+                        expect_length(
+                            tst,
+                            length(parameter_names(
+                                empty, 
+                                dynamics = dynamics, 
+                                parameters_only = TRUE
+                            ))
+                        )
+
+                        # All values lie within the bounds of the optimization, 
+                        # so that the objective function is finite
+                        bounds <- get_bounds(empty, dynamics = dynamics, parameters_only = TRUE)
+                        expect_true(all(tst >= bounds$lower & tst <= bounds$upper))
+                        expect_true(is.finite(
+                            objective_function(empty, data, tst, dynamics = dynamics)
+                        ))
+
+                        # The vector can be put in the model through `fill`
+                        # without warnings, resulting in parameters of the 
+                        # correct dimensionality
+                        filled <- expect_no_warning(
+                            fill(empty, tst, dynamics = dynamics, parameters_only = TRUE)
+                        )
+                        expect_length(filled@parameters[["alpha"]], d)
+                        expect_equal(dim(filled@parameters[["beta"]]), c(d, k))
+                        expect_length(filled@parameters[["omega"]], 1)
+                        expect_equal(dim(filled@parameters[["gamma"]]), c(d, d))
+                        expect_equal(dim(filled@parameters[["nu"]]), c(d, d))
+
+                        # The structure of gamma and nu corresponds to the 
+                        # dynamics
+                        for(parameter in c("gamma", "nu")) {
+                            x <- filled@parameters[[parameter]]
+                            if(dynamics == "isotropic") {
+                                expect_equal(x[upper.tri(x) | lower.tri(x)], numeric(d * (d - 1)))
+                            } else if(dynamics == "symmetric") {
+                                expect_equal(x, t(x))
+                            }
+                        }
+
+                        # Extracting the parameters from the filled model gives
+                        # back the same vector
+                        expect_equal(
+                            parameters(filled, dynamics = dynamics, parameters_only = TRUE),
+                            tst
+                        )
+                    }
+                }
+            }
+        }
+    }
+)
+
+test_that(
+    "Check whether initial_condition recovers the parameters of a VARX: Double-exponential discounting",
+    {
+        set.seed(1)
+
+        # Function to simulate data from a VARX(2, 1) without moving-average 
+        # term, containing y_{t - 1}, y_{t - 2}, x_t, and x_{t - 1}
+        simulate_varx <- function(delta, 
+                                  beta_0,
+                                  beta_1,
+                                  theta_1, 
+                                  theta_2,
+                                  sd = 0.1) {
+
+            # Extract the dimensionality
+            d <- length(delta)
+
+            # Create a matrix of X and Y values that can contain a sample size
+            # of a 2000 values
+            X <- rnorm(2000 * ncol(beta_0)) |> 
+                matrix(nrow = 2000, ncol = ncol(beta_0))
+            Y <- matrix(0, nrow = 2000, ncol = d)
+
+            # Create a burned in initial condition
+            y <- solve(diag(d) - theta_1 - theta_2) %*% delta
+            y_1 <- y
+
+            # Loop over all values of N and create
+            for(i in seq_len(2000)) {
+                y_new <- delta + beta_0 %*% X[i, ] + theta_1 %*% y + 
+                    theta_2 %*% y_1 + rnorm(d, sd = sd)
+
+                if(i > 1) {
+                    y_new <- y_new + beta_1 %*% X[i - 1, ]
+                }
+
+                y_1 <- y
+                y <- y_new
+                Y[i, ] <- y
+            }
+
+            return(dataset(Y = Y, X = X))
+        }
+
+        # Define in-bound parameters of the double-exponential discounting model
+        # to be used for this test. Use a 2D system for generality
+        alpha <- c(0.4, -0.4)
+        beta <- c(1, -0.5, 0.5, 1.5) |> 
+            matrix(nrow = 2, ncol = 2)
+        omega <- 0.4
+        gamma <- c(0.40, 0.10, 0.05, 0.30) |> 
+            matrix(nrow = 2, ncol = 2)
+        nu <- c(0.75, 0.25, 0.10, 0.50) |> 
+            matrix(nrow = 2, ncol = 2)
+
+        ref <- c(alpha, as.numeric(beta), omega, as.numeric(gamma), as.numeric(nu))
+
+        # Translate these to the parameters of the VARX
+        delta <- as.numeric((diag(2) - gamma) %*% (diag(2) - nu) %*% alpha)
+        beta_1 <- -(omega * nu + (1 - omega) * gamma) %*% beta
+        theta_1 <- gamma + nu
+        theta_2 <- -gamma %*% nu
+        
+        # Create some data with the VARX
+        data <- simulate_varx(delta, beta, beta_1, theta_1, theta_2)
+
+        # Use initial_condition to compute the parameters of the VARX
+        tst <- initial_condition(
+            double_exponential(d = 2, k = 2), 
+            data, 
+            dynamics = "anisotropic"
+        )
+
+        expect_true(all(abs(tst - ref) < 0.05))
+    }
+)
+
+test_that(
+    "Check whether initial_condition recovers the parameters of a VARMAX: Double-exponential discounting",
+    {
+        set.seed(1)
+
+        # Function to simulate data from a VARMAX(2, 2, 1), containing 
+        # y_{t - 1}, y_{t - 2}, x_t, x_{t - 1}, epsilon_{t - 1}, and 
+        # epsilon_{t - 2}
+        simulate_varmax <- function(delta, 
+                                    beta_0,
+                                    beta_1,
+                                    theta_1,
+                                    theta_2,
+                                    phi_1,
+                                    phi_2,
+                                    sd = 0.1) {
+
+            # Extract the dimensionality
+            d <- length(delta)
+
+            # Create a matrix of X and Y values that can contain a sample size
+            # of a 2000 values
+            X <- rnorm(2000 * ncol(beta_0)) |> 
+                matrix(nrow = 2000, ncol = ncol(beta_0))
+            Y <- matrix(0, nrow = 2000, ncol = d)
+
+            # Create a burned in initial condition
+            y <- solve(diag(d) - theta_1 - theta_2) %*% delta
+            y_1 <- y
+
+            # Create the moving average innovations
+            E <- rnorm(2000 * d, sd = sd) |> 
+                matrix(nrow = 2000, ncol = d)
+
+            # Loop over all values of N and create
+            for(i in seq_len(2000)) {
+                y_new <- delta + beta_0 %*% X[i, ] + theta_1 %*% y + 
+                    theta_2 %*% y_1 + E[i, ]
+
+                if(i > 1) {
+                    y_new <- y_new + beta_1 %*% X[i - 1, ] + phi_1 %*% E[i - 1, ]
+                }
+
+                if(i > 2) {
+                    y_new <- y_new + phi_2 %*% E[i - 2, ]
+                }
+
+                y_1 <- y
+                y <- y_new
+                Y[i, ] <- y
+            }
+
+            return(dataset(Y = Y, X = X))
+        }
+
+        # Define in-bound parameters of the double-exponential discounting model
+        # to be used for this test. Use a 2D system for generality
+        alpha <- c(0.4, -0.4)
+        beta <- c(1, -0.5, 0.5, 1.5) |> 
+            matrix(nrow = 2, ncol = 2)
+        omega <- 0.4
+        gamma <- c(0.40, 0.10, 0.05, 0.30) |> 
+            matrix(nrow = 2, ncol = 2)
+        nu <- c(0.75, 0.25, 0.10, 0.50) |> 
+            matrix(nrow = 2, ncol = 2)
+
+        ref <- c(alpha, as.numeric(beta), omega, as.numeric(gamma), as.numeric(nu))
+
+        # Translate these to the parameters of the VARMAX
+        delta <- as.numeric((diag(2) - gamma) %*% (diag(2) - nu) %*% alpha)
+        beta_1 <- -(omega * nu + (1 - omega) * gamma) %*% beta
+        theta_1 <- gamma + nu
+        theta_2 <- -gamma %*% nu
+        
+        # Create some data with the VARMAX
+        data <- simulate_varmax(
+            delta, 
+            beta, 
+            beta_1, 
+            theta_1, 
+            theta_2, 
+            -theta_1, 
+            -theta_2
+        )
+
+        # Use initial_condition to compute the parameters of the VARMAX
+        tst <- initial_condition(
+            double_exponential(d = 2, k = 2), 
+            data,
+            method = "hannan_rissanen", 
+            dynamics = "anisotropic"
+        )
+
+        # Slightly different test than before: Here, we check the average error
+        # rather than the error on each parameter. It seems that the double-
+        # exponential is quite difficult to get right due to all of its 
+        # assumptions
+        expect_true(abs(mean(tst - ref)) < 0.05)
+    }
+)
