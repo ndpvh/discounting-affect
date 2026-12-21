@@ -16,6 +16,6 @@
 #' @import matrixStats
 #' @importFrom methods new callNextMethod
 #' @importFrom utils head combn read.csv write.csv
-#' @importFrom stats cov runif var cor quantile sd setNames
+#' @importFrom stats cov runif var cor quantile sd setNames complete.cases pnorm qnorm rnorm
 ## usethis namespace: end
 NULL
