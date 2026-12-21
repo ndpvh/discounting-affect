@@ -1238,10 +1238,12 @@ fit_initial_setup <- function() {
     )
 }
 
-# Record the starting values with which stats::optim is called, as these 
-# cannot be retrieved from its output. Tracing is removed at the end of the 
-# test calling this function
-capture_optim_start <- function(env = parent.frame()) {
+# Evaluate `expr` while recording the starting values with which stats::optim
+# is called, as these cannot be retrieved from its output. Returns these 
+# starting values. As `expr` is only evaluated once it is forced inside this 
+# function, the tracing is active during its evaluation, and it is removed 
+# again when this function exits (also when `expr` throws an error).
+capture_optim_start <- function(expr) {
     captured <- new.env()
     suppressMessages(
         trace(
@@ -1251,12 +1253,14 @@ capture_optim_start <- function(env = parent.frame()) {
             print = FALSE
         )
     )
-    withr::defer(
+    on.exit(
         suppressMessages(untrace("optim", where = asNamespace("stats"))), 
-        envir = env
+        add = TRUE
     )
 
-    return(captured)
+    force(expr)
+
+    return(captured$par)
 }
 
 # Custom optimizer that only records what it receives, returning the first 
@@ -1440,10 +1444,11 @@ test_that(
         )
         expect_equal(fitobj$fit$x0, x0)
 
-        captured <- capture_optim_start()
         set.seed(1)
-        fitobj <- fit(setup$model, setup$data, optimizer = "optim", maxit = 1)
-        expect_equal(captured$par, x0)
+        start <- capture_optim_start(
+            fit(setup$model, setup$data, optimizer = "optim", maxit = 1)
+        )
+        expect_equal(start, x0)
     }
 )
 
@@ -1702,16 +1707,17 @@ test_that(
         my_initial <- function(...) candidates
 
         # optim: Starts from the best initial condition
-        captured <- capture_optim_start()
-        fitobj <- fit(
-            setup$model, 
-            setup$data, 
-            initial = my_initial, 
-            n_initial = 3,
-            optimizer = "optim",
-            maxit = 1
+        start <- capture_optim_start(
+            fit(
+                setup$model, 
+                setup$data, 
+                initial = my_initial, 
+                n_initial = 3,
+                optimizer = "optim",
+                maxit = 1
+            )
         )
-        expect_equal(captured$par, good)
+        expect_equal(start, good)
 
         # nloptr: Starts from the best initial condition, so that the result is
         # at least as good as this one
