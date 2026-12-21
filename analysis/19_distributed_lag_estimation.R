@@ -88,7 +88,7 @@ optim_settings <- list(
 
   # DEoptim control arguments
   itermax    = 1e3,
-  NP         = 150,
+  NP         = 200,
   CR         = 0.75,
   strategy   = 6,
   p          = 0.8,
