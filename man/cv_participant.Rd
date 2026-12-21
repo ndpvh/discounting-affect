@@ -7,25 +7,71 @@
 cv_participant(data, model_empty, optimizer, k = 5, folds = NULL, ...)
 }
 \arguments{
-\item{data}{A `dataset` object for one participant.}
+\item{data}{Instance of the \code{\link[discounting]{dataset-class}}
+containing the data of a single participant.}
 
-\item{model_empty}{An unfilled model with matching outcome and predictor
-dimensions.}
+\item{model_empty}{Instance of the \code{\link[discounting]{model-class}}
+without estimated parameters (e.g., \code{exponential(d = 1, k = 1)}), of 
+which the dimensionalities \code{d} and \code{k} correspond to the number 
+of dependent and independent variables in \code{data}.}
 
-\item{optimizer}{Optimization function passed to `fit()`.}
+\item{optimizer}{Character or function denoting the optimizer to use for 
+the estimation, passed on to \code{\link[discounting]{fit}}. Can either be 
+\code{"DEoptim"}, \code{"nloptr"}, \code{"optim"}, or a custom function 
+that defines the estimation routine (see the details of 
+\code{\link[discounting]{fit}}).}
 
-\item{k}{Number of folds when `folds` is `NULL`.}
+\item{k}{Integer denoting the number of folds of approximately equal size,
+used when \code{folds} is \code{NULL}. Defaults to \code{5}.}
 
-\item{folds}{Optional list of row indices for each held-out fold.}
+\item{folds}{List containing the row indices of each held-out fold. 
+Defaults to \code{NULL}, in which case \code{k} folds of approximately
+equal size are made.}
 
-\item{...}{Additional arguments passed through to `fit()`.}
+\item{...}{Additional arguments passed on to 
+\code{\link[discounting]{fit}}, such as the control parameters of the 
+optimizer or the specification of the initial conditions.}
 }
 \value{
-A list with pooled RMSE, per-fold RMSE, valid-fold counts, numbers
-  of held-out ratings, and estimated parameters for each fold.
+Named list containing the pooled RMSE per dependent variable 
+(\code{"pooled_rmse"}), the RMSE per fold and dependent variable 
+(\code{"fold_rmse"}), the number of folds that could be evaluated per 
+dependent variable (\code{"n_valid_folds"}), the number of held-out 
+observations per fold and dependent variable (\code{"n_ratings"}), and 
+the estimated parameters per fold (\code{"fold_parameters"}).
 }
 \description{
-Fits the model with each consecutive fold of affect ratings withheld in
-turn. The returned overall RMSE pools squared errors across all held-out
-observations, rather than averaging fold-level RMSE values.
+Performs blocked cross-validation for a single model and participant. The 
+model is estimated with each consecutive fold of the dependent variables 
+withheld in turn, after which its predictions are evaluated on the held-out
+observations. The returned pooled RMSE pools the squared errors across all
+held-out observations, rather than averaging fold-level RMSE values. Folds
+of which the estimation fails are skipped.
 }
+\examples{
+# Simulate data of a single participant from the exponential discounting 
+# model
+data <- simulate(
+  exponential(
+    parameters = list(
+      "alpha" = 0, 
+      "beta" = as.matrix(1),
+      "gamma" = as.matrix(0.5)
+    ),
+    covariance = as.matrix(0.25)
+  ),
+  X = rnorm(50)
+)
+
+# Cross-validate the exponential discounting model using 2 folds
+cv_participant(
+  data,
+  exponential(),
+  optimizer = "DEoptim",
+  k = 2,
+  itermax = 10,
+  trace = FALSE
+)
+
+}
+\concept{cross_validate}

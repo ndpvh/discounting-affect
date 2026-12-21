@@ -7,14 +7,34 @@
 get_folds_function(dataset_name, k)
 }
 \arguments{
-\item{dataset_name}{Dataset identifier.}
+\item{dataset_name}{Character denoting the name of the dataset.}
 
-\item{k}{Number of folds.}
+\item{k}{Integer denoting the number of folds.}
 }
 \value{
-A fold-generating function for Niemeijer, or `NULL` otherwise.
+Function that takes in an instance of the 
+\code{\link[discounting]{dataset-class}} and returns a list containing the
+row indices of each fold, or \code{NULL} if the default folds should be 
+used.
 }
 \description{
-Niemeijer folds preserve complete 11-row days (10 beeps and a separator).
-Other datasets use approximately equal consecutive rows.
+Returns the function with which the folds of the cross-validation are 
+constructed for a particular dataset. For \code{"NIEMEIJER_2022"}, folds
+preserve complete days of 11 rows (10 beeps and a separator). For other 
+datasets, \code{NULL} is returned, meaning that 
+\code{\link[discounting]{cv_participant}} uses folds of approximately equal
+numbers of consecutive rows instead.
 }
+\examples{
+# Folds of the NIEMEIJER_2022 dataset preserve complete days
+folds_function <- get_folds_function("NIEMEIJER_2022", k = 2)
+
+data <- dataset(Y = rnorm(44), X = rnorm(44)) |>
+  suppressWarnings()
+folds_function(data)
+
+# Other datasets use the default folds
+get_folds_function("VANHASBROECK_2022", k = 5)
+
+}
+\concept{cross_validate}

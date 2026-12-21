@@ -16,28 +16,79 @@ cv_dataset(
 )
 }
 \arguments{
-\item{folder}{Directory containing participant-level RDS datasets.}
+\item{folder}{Character denoting the directory containing the data of each
+participant, saved as an instance of the 
+\code{\link[discounting]{dataset-class}} in a separate RDS file.}
 
-\item{base_name}{Identifier used to name the output CSV files.}
+\item{base_name}{Character denoting the name of the dataset, used to name 
+the CSV files with the cross-validation results (e.g., 
+\code{"<base_name>_<model>_cv.csv"}).}
 
-\item{models}{Named list of model constructor functions.}
+\item{models}{Named list of functions that take in the arguments \code{d}
+and \code{k} and return an instance of the 
+\code{\link[discounting]{model-class}} (e.g., 
+\code{list("exponential" = exponential)}).}
 
-\item{optimizer}{Optimization function passed to `fit()`.}
+\item{optimizer}{Character or function denoting the optimizer to use for 
+the estimation, passed on to \code{\link[discounting]{fit}}. Can either be 
+\code{"DEoptim"}, \code{"nloptr"}, \code{"optim"}, or a custom function 
+that defines the estimation routine (see the details of 
+\code{\link[discounting]{fit}}).}
 
-\item{output_dir}{Directory in which to save cross-validation results.}
+\item{output_dir}{Character denoting the directory in which the 
+cross-validation results are saved.}
 
-\item{k}{Number of consecutive folds.}
+\item{k}{Integer denoting the number of folds of approximately equal size,
+used when \code{folds_function} is \code{NULL}. Defaults to \code{5}.}
 
-\item{folds_function}{Optional function accepting a dataset and returning
-a list of held-out row indices. Defaults to equal consecutive folds.}
+\item{folds_function}{Function that takes in an instance of the 
+\code{\link[discounting]{dataset-class}} and returns a list containing the
+row indices of each fold (cf. 
+\code{\link[discounting]{get_folds_function}}). Defaults to \code{NULL}, 
+in which case \code{k} folds of approximately equal size are made.}
 
-\item{...}{Additional arguments passed through to `fit()`.}
+\item{...}{Additional arguments passed on to 
+\code{\link[discounting]{fit}}, such as the control parameters of the 
+optimizer or the specification of the initial conditions.}
 }
 \value{
-Invisibly returns `NULL` after writing CSV files.
+Invisibly returns \code{NULL} after writing the CSV files.
 }
 \description{
-Runs blocked cross-validation for each participant and model, then writes
-participant-level RMSE and valid-fold counts to one CSV per model. Datasets
-containing different numbers of affect outcomes are saved separately.
+Performs blocked cross-validation through 
+\code{\link[discounting]{cv_participant}} for each participant and model,
+and saves the participant-level pooled RMSE and the number of valid folds 
+to one CSV file per model. Participants are processed in parallel. 
+Participants with different numbers of dependent variables are saved in 
+separate files.
 }
+\examples{
+\donttest{
+# Save the data of two participants
+folder <- file.path(tempdir(), "data")
+dir.create(folder, showWarnings = FALSE)
+
+for(i in 1:2) {
+  data <- dataset(Y = rnorm(50), X = rnorm(50)) |>
+    suppressWarnings()
+  saveRDS(data, file.path(folder, paste0("pp_", i, ".rds")))
+}
+
+# Cross-validate the exponential discounting model on these data
+output_dir <- file.path(tempdir(), "cv")
+cv_dataset(
+  folder,
+  "my_data",
+  models = list("exponential" = exponential),
+  optimizer = "DEoptim",
+  output_dir = output_dir,
+  k = 2,
+  itermax = 10,
+  trace = FALSE
+)
+
+read.csv(file.path(output_dir, "my_data_exponential_cv.csv"))
+}
+
+}
+\concept{cross_validate}
