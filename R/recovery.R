@@ -282,7 +282,10 @@ setMethod(
 #' @param participant_id Character identifier for the participant.
 #' @param iterations Number of simulated datasets per participant.
 #' @param fx Optional named list of functions that each take a fit object and
-#'   return one numeric statistic. No statistics are requested by default.
+#'   return one numeric statistic. Functions that have a \code{data} argument
+#'   (e.g., \code{\link[discounting]{rsquared}}) also receive the simulated
+#'   data on which the model was refitted. No statistics are requested by 
+#'   default.
 #' @param dynamics Structure of the dynamical matrices.
 #' @param covariance Structure of the residual covariance matrix.
 #' @param seed Optional seed used to generate a reproducible seed per repetition.
@@ -509,10 +512,16 @@ setMethod(
         stop("Refitting returned missing or non-finite parameters or objective.")
       }
       
+      # Functions that have a `data` argument (e.g., `rsquared`) also receive
+      # the simulated data on which the model was estimated
       summarized <- vapply(
         fx,
         function(fun) {
-          value <- fun(fitobj)
+          value <- if ("data" %in% names(formals(fun))) {
+            fun(fitobj, data = simulated_data)
+          } else {
+            fun(fitobj)
+          }
           if (!is.numeric(value) || length(value) != 1L) {
             stop("Each function in fx must return one numeric value.")
           }
