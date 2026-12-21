@@ -62,3 +62,4 @@ List with paired generating-parameter and recovered-parameter tables
 \description{
 Participant-based parameter recovery
 }
+\concept{simulation}

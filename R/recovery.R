@@ -295,6 +295,9 @@ setMethod(
 #'
 #' @return List with paired generating-parameter and recovered-parameter tables
 #'   (simulate and fit), and a metadata table identifying each repetition.
+#' 
+#' @concept simulation 
+#' 
 #' @export
 setGeneric(
   "recovery_realistic",
