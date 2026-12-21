@@ -217,6 +217,11 @@ fit_participant <- function(data,
         ...
       )
 
+      # Proportion of explained variance. Computed before the residuals are 
+      # filtered below, as `rsquared` requires the residuals to align with the
+      # rows of the data. Missing values are ignored within `rsquared`.
+      r2 <- rsquared(fitobj, data)
+
       # Missing-response structure differs across datasets.
       #
       # VANHASBROECK_2021 deliberately observes affect only on a subset of
@@ -254,6 +259,7 @@ fit_participant <- function(data,
         bic             = bic(fitobj),
         autocorrelation = residual_ac,
         bias            = bias(fitobj),
+        rsquared        = r2,
         objective_sse   = fitobj$objective
       )
 
@@ -544,8 +550,14 @@ if (length(datasets) == 0L) datasets <- RAW_DATASETS
 models <- list(
   exponential        = exponential,
   quasi_hyperbolic   = quasi_hyperbolic,
-  double_exponential = double_exponential
+  double_exponential = double_exponential,
+  distributed_lag    = function(d, k) distributed_lag(d = d, k = k, lag = DISTRIBUTED_LAG_LAG)
 )
+
+# Estimate the distributed lag model through its analytic least-squares solution
+# (see `fit`), while the discounting models remain estimated approximately 
+# through the optimizer defined in this script.
+options(discounting.deterministic_fit = TRUE)
 
 # Loop over these datasets and perform the estimation. Note that we asssume a 
 # same path structure as the one created in "processing_data.R"

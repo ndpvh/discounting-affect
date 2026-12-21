@@ -34,11 +34,23 @@ source(config_file)
 source(file.path(PATHS$analysis, "_helpers.R"))
 devtools::load_all(PROJECT_ROOT)
 
+# Define the number of recoveries `iterations` and the number of datapoints `N`
+iterations <- 1000
+N <- 140
+
+# Define the models to use for the recovery study
 models <- list(
-  exponential = exponential,
-  quasi_hyperbolic = quasi_hyperbolic,
-  double_exponential = double_exponential
+    "exponential" = exponential, 
+    "quasi_hyperbolic" = quasi_hyperbolic,
+    "double_exponential" = double_exponential,
+    "distributed_lag" = function(d, k) distributed_lag(d = d, k = k, lag = DISTRIBUTED_LAG_LAG)
 )
+
+# Estimate the distributed lag model through its analytic least-squares solution
+# (see `fit`), while the discounting models remain estimated approximately 
+# through the optimizer defined in this script.
+options(discounting.deterministic_fit = TRUE)
+dims <- expand.grid(1:2, 1:2)
 
 # Same global + local optimization settings as participant estimation.
 optimizer <- function(obj, lower, upper, algorithm = "NLOPT_LN_BOBYQA",
@@ -68,6 +80,71 @@ destination <- function(study) {
   path <- file.path(PATHS$recovery, study, if (pilot) "pilot" else "full")
   dir.create(path, recursive = TRUE, showWarnings = FALSE)
   path
+                    
+# Define the different functions that you want to perform on the fitobj
+fx <- list(
+    "aic" = aic,
+    "bic" = bic,
+    "autocorrelation" = autocorrelation,
+    "bias" = bias,
+    "rsquared" = rsquared
+)
+
+# Define a function that will make use of multiple nloptr optimizers as specified 
+# by the user. These can then be varied so that different combinations are tried
+# out, typically combining a global optimizer with a local one.
+#
+# Assumption: We use the same control parameters for both estimation procedures.
+optimizer <- function(obj, 
+                      lower, 
+                      upper,
+                      algorithm = "NLOPT_LN_BOBYQA", 
+                      maxeval = 1e3, 
+                      ftol_abs = 1e-15, 
+                      xtol_abs = 1e-15, 
+                      print_level = 0,
+                      ...) {
+    
+    # Perform estimation using DEoptim. This will serve as the global 
+    # optimization procedure, allowing us to get in the ballpark of where it 
+    # should be right.
+    result <- DEoptim::DEoptim(
+        obj, 
+        lower,
+        upper,
+        control = DEoptim::DEoptim.control(
+            ...
+        )
+    )
+
+    # Extract the result of this estimation procedure and save it as an 
+    # initial condition
+    x0 <- result$optim$bestmem
+
+    # Perform an additional estimation procedure with nloptr. Ideally, this is 
+    # just through a local optimizer, but in theory, it can be another global one 
+    # as well
+    result <- nloptr::nloptr(
+        x0,
+        obj,
+        lb = lower, 
+        ub = upper, 
+        opts = list(
+            algorithm = algorithm, 
+            maxeval = maxeval, 
+            ftol_abs = ftol_abs, 
+            xtol_abs = xtol_abs, 
+            print_level = print_level
+        )
+    )
+    
+    # Return the results in a named list, as required by the fit function
+    return(
+        list(
+            "parameters" = result$solution, 
+            "objective" = result$objective
+        )
+    )
 }
 
 # A PRIORI --------------------------------------------------------------------

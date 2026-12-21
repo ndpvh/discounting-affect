@@ -98,6 +98,7 @@ fit_candidate_models <- function(data, models, settings, study, dataset,
           list(
             aic = aic(fitted),
             bic = bic(fitted),
+            rsquared = rsquared(fitted, data),
             objective_sse = fitted$objective,
             rmse = sqrt(mean(residual^2)),
             mae = mean(abs(residual)),
@@ -111,7 +112,7 @@ fit_candidate_models <- function(data, models, settings, study, dataset,
     }
 
     metrics <- c(
-      "aic", "bic", "objective_sse", "rmse", "mae", "bias",
+      "aic", "bic", "rsquared", "objective_sse", "rmse", "mae", "bias",
       "autocorrelation"
     )
     for (metric in metrics) {
@@ -131,6 +132,7 @@ fit_candidate_models <- function(data, models, settings, study, dataset,
       n_clipped = n_clipped,
       aic = values$aic,
       bic = values$bic,
+      rsquared = values$rsquared,
       objective_sse = values$objective_sse,
       rmse = values$rmse,
       mae = values$mae,
@@ -472,8 +474,14 @@ run_distinguishability <- function(pilot = FALSE, study = "both") {
   models <- list(
     exponential = exponential,
     quasi_hyperbolic = quasi_hyperbolic,
-    double_exponential = double_exponential
+    double_exponential = double_exponential,
+    distributed_lag = function(d, k) distributed_lag(d = d, k = k, lag = DISTRIBUTED_LAG_LAG)
   )
+
+  # Estimate the distributed lag model through its analytic least-squares solution
+  # (see `fit`), while the discounting models remain estimated approximately 
+  # through the optimizer defined in this script.
+  options(discounting.deterministic_fit = TRUE)
   settings <- list(
     dynamics = "isotropic", covariance = "symmetric",
     itermax = 1e3, NP = 150, CR = 0.75, strategy = 6,

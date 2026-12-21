@@ -11,7 +11,7 @@ Author: person(
     comment = c(ORCID = "0000-0002-7423-0090"))
 Maintainer: Niels Vanhasbroeck <niels.vanhasbroeck@gmail.com>
 Description: Project around the discounting of stimuli within the context
-    of affect dynamics.  Applies and compares several discounting models
+    of affect dynamics. Applies and compares several discounting models
     in experimental and daily-life data.
 License: GPL-3 + file LICENSE
 URL: https://github.com/ndpvh/discounting-affect
@@ -20,7 +20,9 @@ Imports:
     MASS,
     methods,
     DEoptim,
-    nloptr
+    nloptr,
+    rlang,
+    matrixStats
 Suggests: 
     fs,
     knitr,
@@ -37,7 +39,8 @@ Collate:
     'predict.R'
     'simulate.R'
     'fit.R'
+    'cross_validate.R'
     'recovery.R'
     'statistics.R'
 VignetteBuilder: knitr
-Config/roxygen2/version: 8.0.0
+Config/roxygen2/version: 8.1.0

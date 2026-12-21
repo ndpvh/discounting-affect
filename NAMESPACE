@@ -9,6 +9,7 @@ export(count_parameters)
 export(cv_dataset)
 export(cv_participant)
 export(dataset)
+export(distributed_lag)
 export(double_exponential)
 export(exponential)
 export(fill)
@@ -19,6 +20,7 @@ export(get_bounds_covariance)
 export(get_folds_function)
 export(index)
 export(index_covariance)
+export(initial_condition)
 export(model)
 export(objective_function)
 export(parameter_names)
@@ -27,8 +29,10 @@ export(parameters)
 export(quasi_hyperbolic)
 export(recovery)
 export(recovery_realistic)
+export(rsquared)
 export(summarize_cv_dataset)
 exportClasses(dataset)
+exportClasses(distributed_lag)
 exportClasses(double_exponential)
 exportClasses(exponential)
 exportClasses(model)
@@ -39,6 +43,7 @@ exportMethods(fit)
 exportMethods(generate_parameters)
 exportMethods(get_bounds)
 exportMethods(index)
+exportMethods(initial_condition)
 exportMethods(objective_function)
 exportMethods(parameter_names)
 exportMethods(parameters)
@@ -48,10 +53,25 @@ exportMethods(recovery_realistic)
 exportMethods(simulate)
 import(DEoptim)
 import(MASS)
+import(matrixStats)
 import(nloptr)
-importFrom(methods,new)
-importFrom(stats,cor)
-importFrom(stats,cov)
-importFrom(stats,runif)
-importFrom(stats,var)
-importFrom(utils,head)
+import(rlang)
+importFrom(methods,
+  callNextMethod,
+  new
+)
+importFrom(stats,
+  cor,
+  cov,
+  quantile,
+  runif,
+  sd,
+  setNames,
+  var
+)
+importFrom(utils,
+  combn,
+  head,
+  read.csv,
+  write.csv
+)
