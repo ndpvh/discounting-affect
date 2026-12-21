@@ -959,17 +959,17 @@ setMethod(
         # should use the defaults instead
         if(is.null(lower)) {
             if(parameters_only) {
-                lower <- c(-1, -5, 0)
+                lower <- c(-1, -5, 10^(-3))
             } else {
-                lower <- c(-1, -5, 0, 10^(-5))
+                lower <- c(-1, -5, 10^(-3), 10^(-5))
             }
         }
 
         if(is.null(upper)) {
             if(parameters_only) {
-                upper <- c(1, 5, 1)
+                upper <- c(1, 5, 1 - 10^(-3))
             } else {
-                upper <- c(1, 5, 1, 1)
+                upper <- c(1, 5, 1 - 10^(-3), 1)
             }
         }
 
@@ -1059,17 +1059,17 @@ setMethod(
         # should use the defaults instead
         if(is.null(lower)) {
             if(parameters_only) {
-                lower <- c(-1, -5, 0, 0)
+                lower <- c(-1, -5, 10^(-3), 10^(-3))
             } else {
-                lower <- c(-1, -5, 0, 0, 10^(-5))
+                lower <- c(-1, -5, 10^(-3), 10^(-3), 10^(-5))
             }
         }
 
         if(is.null(upper)) {
             if(parameters_only) {
-                upper <- c(1, 5, 1, 1)
+                upper <- c(1, 5, 1 - 10^(-3), 1 - 10^(-3))
             } else {
-                upper <- c(1, 5, 1, 1, 1)
+                upper <- c(1, 5, 1 - 10^(-3), 1 - 10^(-3), 1)
             }
         }
 
@@ -1162,17 +1162,17 @@ setMethod(
         # should use the defaults instead
         if(is.null(lower)) {
             if(parameters_only) {
-                lower <- c(-1, -5, 10^(-3), 0, 0)
+                lower <- c(-1, -5, 10^(-3), 10^(-3), 10^(-3))
             } else {
-                lower <- c(-1, -5, 10^(-3), 0, 0, 10^(-5))
+                lower <- c(-1, -5, 10^(-3), 10^(-3), 10^(-3), 10^(-5))
             }
         }
 
         if(is.null(upper)) {
             if(parameters_only) {
-                upper <- c(1, 5, 1 - 10^(-3), 1, 1)
+                upper <- c(1, 5, 1 - 10^(-3), 1 - 10^(-3), 1 - 10^(-3))
             } else {
-                upper <- c(1, 5, 1 - 10^(-3), 1, 1, 1)
+                upper <- c(1, 5, 1 - 10^(-3), 1 - 10^(-3), 1 - 10^(-3), 1)
             }
         }
 
