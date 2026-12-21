@@ -2103,6 +2103,10 @@ setMethod(
 #' the same order as \code{x}
 #' @param sd Numeric denoting the standard deviation to use in the real space 
 #' for the random generation of values. Defaults to \code{0.25}
+#' @param adjust Logical denoting whether to provide a lower bound to the real
+#' values. If set to \code{TRUE}, a lower and upper bound of -3 and 3 will be 
+#' established in the real space, ensuring that variation in the parameters even
+#' if values of \code{x} lie on the boundaries. Defaults to \code{FALSE}. 
 #' 
 #' @return Matrix of randomly generated values that respect the bounds
 #' 
@@ -2115,7 +2119,8 @@ rbounded <- function(n,
                      x, 
                      lower,
                      upper,
-                     sd = 0.25) {
+                     sd = 0.25, 
+                     adjust = FALSE) {
 
     # Check whether all vectors are of the same length
     if(length(lower) != length(upper)) {
@@ -2142,6 +2147,19 @@ rbounded <- function(n,
     # real axis. Also check whether `x`
     x <- (x - lower) / (upper - lower)
     x <- qnorm(x)
+
+    # Adjust the values if asked for
+    if(adjust) {
+        x <- ifelse(
+            x < -3, 
+            -3, 
+            ifelse(
+                x > 3, 
+                3, 
+                x
+            )
+        )
+    }
 
     # Draw random numbers from a normal distribution with a mean `x` and standard
     # deviation provided by the user

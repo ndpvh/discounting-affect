@@ -6112,3 +6112,76 @@ test_that(
         expect_equal(tst, ref)
     }
 )
+
+test_that(
+    "rbounded: Compare adjust = TRUE and adjust = FALSE",
+    {
+        # When all values of x lie well within the bounds (i.e., their probit 
+        # transformation lies within [-3, 3]), adjusting should not change 
+        # anything: Same seed, same result
+        x <- c(0.2, -1, 3)
+        lower <- c(0, -2, 1)
+        upper <- c(1, 0, 5)
+
+        for(sd in c(0, 0.25, 1)) {
+            set.seed(1)
+            unadjusted <- rbounded(10, x, lower, upper, sd = sd, adjust = FALSE)
+
+            set.seed(1)
+            adjusted <- rbounded(10, x, lower, upper, sd = sd, adjust = TRUE)
+
+            expect_equal(adjusted, unadjusted)
+        }
+
+        # When values of x lie on the bounds, there is no variation when 
+        # adjust = FALSE, even when sd > 0: The values remain on the bounds
+        x <- c(0, 1, -5, 5)
+        lower <- c(0, 0, -5, -5)
+        upper <- c(1, 1, 5, 5)
+
+        set.seed(1)
+        unadjusted <- rbounded(50, x, lower, upper, sd = 1, adjust = FALSE)
+        expect_equal(
+            unadjusted, 
+            matrix(x, nrow = 50, ncol = length(x), byrow = TRUE)
+        )
+
+        # When adjust = TRUE, the values vary and lie strictly within the 
+        # bounds
+        set.seed(1)
+        adjusted <- rbounded(50, x, lower, upper, sd = 1, adjust = TRUE)
+        expect_equal(dim(adjusted), c(50, length(x)))
+        for(i in seq_along(x)) {
+            expect_true(all(adjusted[, i] > lower[i] & adjusted[, i] < upper[i]))
+            expect_true(sd(adjusted[, i]) > 0)
+        }
+
+        # With sd = 0 and adjust = TRUE, values on the bounds are moved to the 
+        # values that correspond to -3 and 3 in the real space
+        adjusted <- rbounded(5, x, lower, upper, sd = 0, adjust = TRUE)
+        expected <- lower + (upper - lower) * pnorm(c(-3, 3, -3, 3))
+        expect_equal(
+            adjusted, 
+            matrix(expected, nrow = 5, ncol = length(x), byrow = TRUE)
+        )
+
+        # Values that lie within the bounds but close to them (i.e., probit 
+        # transformation outside of [-3, 3]) are retained when adjust = FALSE
+        # and moved inward when adjust = TRUE
+        x <- c(1e-5, 1 - 1e-5, 0.5)
+        lower <- c(0, 0, 0)
+        upper <- c(1, 1, 1)
+
+        unadjusted <- rbounded(5, x, lower, upper, sd = 0, adjust = FALSE)
+        expect_equal(
+            unadjusted, 
+            matrix(x, nrow = 5, ncol = length(x), byrow = TRUE)
+        )
+
+        adjusted <- rbounded(5, x, lower, upper, sd = 0, adjust = TRUE)
+        expect_equal(
+            adjusted, 
+            matrix(c(pnorm(-3), pnorm(3), 0.5), nrow = 5, ncol = length(x), byrow = TRUE)
+        )
+    }
+)
