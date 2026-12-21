@@ -5968,3 +5968,147 @@ test_that(
         }
     }
 )
+
+
+
+################################################################################
+# RBOUNDED
+
+test_that(
+    "rbounded: Errors and warnings",
+    {
+        # Lower and upper bounds of different lengths
+        expect_error(
+            rbounded(5, x = c(0.5, 0.5), lower = c(0, 0), upper = 1),
+            "Lower and upper bounds are not of the same length."
+        )
+
+        # Bounds of a different length than x
+        expect_error(
+            rbounded(5, x = 0.5, lower = c(0, 0), upper = c(1, 1)),
+            "Bounds are not of the same length as the provided vector."
+        )
+        expect_error(
+            rbounded(5, x = c(0.5, 0.5, 0.5), lower = c(0, 0), upper = c(1, 1)),
+            "Bounds are not of the same length as the provided vector."
+        )
+
+        # Values of x outside of the bounds
+        expect_error(
+            rbounded(5, x = c(0.5, 1.5), lower = c(0, 0), upper = c(1, 1)),
+            "Not all values of `x` fall within the provided bounds."
+        )
+        expect_error(
+            rbounded(5, x = c(-0.5, 0.5), lower = c(0, 0), upper = c(1, 1)),
+            "Not all values of `x` fall within the provided bounds."
+        )
+
+        # Negative standard deviation gives a warning
+        expect_warning(
+            rbounded(5, x = c(0.5, 0.5), lower = c(0, 0), upper = c(1, 1), sd = -1),
+            "Standard deviation is lower than 0. Using the default 0.25 instead."
+        )
+
+        # After the warning, the default sd = 0.25 is used
+        set.seed(1)
+        tst <- suppressWarnings(
+            rbounded(5, x = c(0.5, 0.5), lower = c(0, 0), upper = c(1, 1), sd = -1)
+        )
+
+        set.seed(1)
+        ref <- rbounded(5, x = c(0.5, 0.5), lower = c(0, 0), upper = c(1, 1), sd = 0.25)
+
+        expect_equal(tst, ref)
+    }
+)
+
+test_that(
+    "rbounded: Returns the mean values when sd = 0",
+    {
+        # Define a set of cases with different numbers of draws, different 
+        # lengths of x, and different bounds
+        cases <- list(
+            list(
+                n = 1, 
+                x = 0.5, 
+                lower = 0, 
+                upper = 1
+            ),
+            list(
+                n = 10, 
+                x = 0.5, 
+                lower = 0, 
+                upper = 1
+            ),
+            list(
+                n = 1, 
+                x = c(0.2, -1, 3), 
+                lower = c(0, -2, 1), 
+                upper = c(1, 0, 5)
+            ),
+            list(
+                n = 3, 
+                x = c(0.2, -1, 3), 
+                lower = c(0, -2, 1), 
+                upper = c(1, 0, 5)
+            ),
+            list(
+                n = 10, 
+                x = c(0.2, -1, 3, 0.9), 
+                lower = c(0, -2, 1, -1), 
+                upper = c(1, 0, 5, 1)
+            ),
+            list(
+                n = 2, 
+                x = c(-4, 0, 4), 
+                lower = rep(-5, 3), 
+                upper = rep(5, 3)
+            )
+        )
+
+        for(i in seq_along(cases)) {
+            case <- cases[[i]]
+
+            tst <- rbounded(
+                case$n, 
+                x = case$x, 
+                lower = case$lower, 
+                upper = case$upper, 
+                sd = 0
+            )
+
+            # Format: n rows, one column per value in x
+            expect_true(is.matrix(tst))
+            expect_equal(dim(tst), c(case$n, length(case$x)))
+
+            # Every row should equal x
+            ref <- matrix(
+                case$x, 
+                nrow = case$n, 
+                ncol = length(case$x), 
+                byrow = TRUE
+            )
+            expect_equal(tst, ref)
+        }
+    }
+)
+
+test_that(
+    "rbounded: Returns the bounds when x lies on the bounds",
+    {
+        tst <- rbounded(
+            4, 
+            x = c(0, 1, -5, 5), 
+            lower = c(0, 0, -5, -5), 
+            upper = c(1, 1, 5, 5)
+        )
+        ref <- matrix(
+            c(0, 1, -5, 5), 
+            nrow = 4, 
+            ncol = 4, 
+            byrow = TRUE
+        )
+
+        expect_equal(tst, ref)
+    }
+)
