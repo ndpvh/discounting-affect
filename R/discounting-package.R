@@ -12,8 +12,10 @@
 #' @import MASS
 #' @import DEoptim
 #' @import nloptr
-#' @importFrom methods new
-#' @importFrom utils head
-#' @importFrom stats cov runif var cor
+#' @import rlang
+#' @import matrixStats
+#' @importFrom methods new callNextMethod
+#' @importFrom utils head combn read.csv write.csv
+#' @importFrom stats cov runif var cor quantile sd setNames
 ## usethis namespace: end
 NULL

@@ -51,12 +51,25 @@ exportMethods(recovery)
 exportMethods(simulate)
 import(DEoptim)
 import(MASS)
+import(matrixStats)
 import(nloptr)
-importFrom(methods,new)
+import(rlang)
+importFrom(methods,
+  callNextMethod,
+  new
+)
 importFrom(stats,
   cor,
   cov,
+  quantile,
   runif,
+  sd,
+  setNames,
   var
 )
-importFrom(utils,head)
+importFrom(utils,
+  combn,
+  head,
+  read.csv,
+  write.csv
+)

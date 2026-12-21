@@ -21,7 +21,8 @@ Imports:
     methods,
     DEoptim,
     nloptr,
-    rlang
+    rlang,
+    matrixStats
 Suggests: 
     fs,
     knitr,

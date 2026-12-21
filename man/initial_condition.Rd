@@ -3,7 +3,9 @@
 \name{initial_condition}
 \alias{initial_condition}
 \alias{initial_condition,exponential,dataset-method}
-\title{Initial condition for the estimation procedure}
+\alias{initial_condition,quasi_hyperbolic,dataset-method}
+\alias{initial_condition,double_exponential,dataset-method}
+\title{Define an initial condition for the estimation procedure}
 \usage{
 initial_condition(model, data, ...)
 
@@ -14,7 +16,27 @@ initial_condition(model, data, ...)
   dynamics = "isotropic",
   lower = NULL,
   upper = NULL,
-  n_lags = 5
+  lags = 10
+)
+
+\S4method{initial_condition}{quasi_hyperbolic,dataset}(
+  model,
+  data,
+  method = "varx",
+  dynamics = "isotropic",
+  lower = NULL,
+  upper = NULL,
+  lags = 10
+)
+
+\S4method{initial_condition}{double_exponential,dataset}(
+  model,
+  data,
+  method = "varx",
+  dynamics = "isotropic",
+  lower = NULL,
+  upper = NULL,
+  lags = 10
 )
 }
 \arguments{
@@ -27,23 +49,20 @@ containing the data to fit the model to.}
 \item{...}{Additional arguments passed on to the methods.}
 
 \item{method}{Character denoting the least-squares solution to use. Either 
-\code{"varx"} (ordinary least squares ignoring the moving-average term) or 
-\code{"hannan_rissanen"} (two-step procedure accounting for the 
-moving-average term). Defaults to \code{"varx"}.}
+\code{"varx"} or \code{"hannan_rissanen"}. Defaults to \code{"varx"}.}
 
 \item{dynamics}{Character denoting the structure of the dynamical matrices.
-Can either be \code{"anisotropic"} (completely free), \code{"symmetric"}
-(symmetric around the diagonal), and \code{"isotropic"} (diagonal). Should 
-be the same as the one used in \code{\link[discounting]{fit}}. Defaults to 
-\code{"isotropic"}.}
+Can either be \code{"anisotropic"}, \code{"symmetric"}, or \code{"isotropic"}. 
+Assuming you will use these initial conditions in the estimation procedure, 
+this should have the same value as the one passed on to 
+\code{\link[discounting]{fit}}. Defaults to \code{"isotropic"}.}
 
 \item{lower, upper}{Numeric vector containing lower and upper bounds for the 
-parameters, as in \code{\link[discounting]{fit}}. Uses the same defaults as 
-\code{\link[discounting]{get_bounds}}.}
+parameters. Uses the same defaults as \code{\link[discounting]{get_bounds}}.}
 
-\item{n_lags}{Integer denoting the number of lags of the long \eqn{VARX(p)}
+\item{lags}{Integer denoting the number of lags of the long \eqn{VARX}
 in the first step of the \code{"hannan_rissanen"} method. Ignored when 
-\code{method = "varx"}. Defaults to \code{5}.}
+\code{method = "varx"}. Defaults to \code{10}.}
 }
 \value{
 Numeric vector containing the starting values of the parameters, in
@@ -51,104 +70,59 @@ the same shape and order as the parameter vector used in the optimization of
 \code{\link[discounting]{fit}}.
 }
 \description{
-Compute starting values for the parameters of a model based on the data, 
-which can be used to initialize the numerical optimization performed in 
-\code{\link[discounting]{fit}}. The starting values are returned in the same
-shape as the parameter vector used during the optimization in 
-\code{\link[discounting]{fit}} (i.e., the vector that is provided to 
-\code{\link[discounting]{objective_function}}), and therefore follow the 
-ordering of \code{\link[discounting]{fill}} and 
-\code{\link[discounting]{parameter_names}} with 
-\code{parameters_only = TRUE}.
+This function defines starting values from which the estimation procedure can
+be initialized, usually leading to a more robust and more speedy estimation.
 }
 \details{
-For the exponential discounting model, the starting values are based on the
-fact that this model is a special case of the \eqn{VARMAX(1, 1)} 
-(Vanhasbroeck, Loossens, & Tuerlinckx, 2024):
+For all discounting models, initial conditions are based on the autoregressive
+representations of the models. Specifically, the exponential discounting model 
+is a special case of the \eqn{VARMAX(1, 1, 0)}, the quasi-hyperbolic of the 
+\eqn{VARMAX(1, 1, 1)}, and the double-exponential of the \eqn{VARMAX(2, 2, 1)}.
 
-\deqn{\boldsymbol{y}_t = \boldsymbol{c} + \Phi \boldsymbol{y}_{t - 1} + 
-B \boldsymbol{x}_t + \Theta \boldsymbol{\epsilon}_{t - 1} + 
-\boldsymbol{\epsilon}_t}
+Parameters of each \eqn{VARMAX} are estimated through a closed-form least 
+squares solution, using one of two methods (defined through the \code{methods}
+argument. First, \code{"varx"} (default) uses the parameters of a corresponding 
+\eqn{VARX} instead of a \eqn{VARMAX}. Second, \code{"hannan_rissanen"} uses 
+the two-step procedure proposed by Hannan and Rissanen (1982) in which first 
+a multi-lagged \eqn{VARX} is estimated and used to estimate the innovations 
+\eqn{\bm{\epsilon}}, after which these residuals are included in the 
+estimation of the more general \eqn{VARMAX}. The second procedure is a bit 
+more involved but may lead to more accurate parameter estimates to-be-used as 
+initial conditions in the estimation procedure.
 
-with \eqn{\boldsymbol{c} = (I_d - \Gamma) \boldsymbol{\alpha}}, 
-\eqn{\Phi = \Gamma}, and \eqn{\Theta = -\Gamma}. The parameters of this 
-\eqn{VARMAX(1, 1)} are estimated through a closed-form least-squares 
-solution, using one of two methods:
-
-\itemize{
-  \item{\code{"varx"}: Ordinary least squares of \eqn{\boldsymbol{y}_t} on 
-        an intercept, \eqn{\boldsymbol{y}_{t - 1}}, and 
-        \eqn{\boldsymbol{x}_t}, ignoring the moving-average term. This is 
-        the simplest solution, but the estimate of \eqn{\Gamma} is biased 
-        (typically towards 0), as \eqn{\boldsymbol{y}_{t - 1}} is 
-        correlated with the omitted \eqn{\Theta \boldsymbol{\epsilon}_{t - 1}}.}
-  \item{\code{"hannan_rissanen"}: The two-step procedure of Hannan and 
-        Rissanen (1982). First, a long \eqn{VARX(p)} with \code{n_lags} lags
-        of both \eqn{\boldsymbol{y}} and \eqn{\boldsymbol{x}} is estimated 
-        through ordinary least squares to obtain estimates of the 
-        innovations \eqn{\hat{\boldsymbol{\epsilon}}_t}. Second, 
-        \eqn{\boldsymbol{y}_t} is regressed on an intercept, 
-        \eqn{\boldsymbol{y}_{t - 1}}, \eqn{\boldsymbol{x}_t}, and 
-        \eqn{\hat{\boldsymbol{\epsilon}}_{t - 1}}. As both \eqn{\Phi} and 
-        \eqn{-\Theta} estimate \eqn{\Gamma}, their average is used.}
-}
-
-The estimated values are then transformed to the parameters of the 
-exponential discounting model:
-
-\enumerate{
-  \item{\eqn{\Gamma} is restricted to the structure in \code{dynamics}. For 
-        \code{"isotropic"} dynamics, each equation only contains its own 
-        lagged value (and its own lagged innovation), so that \eqn{\Gamma} 
-        is diagonal. For \code{"symmetric"} dynamics, the estimate is 
-        symmetrized as \eqn{(\Gamma + \Gamma^T) / 2}. For 
-        \code{"anisotropic"} dynamics, the estimate is used as is.}
-  \item{\eqn{\Gamma} is clipped to its bounds (see 
-        \code{\link[discounting]{get_bounds}}).}
-  \item{\eqn{\boldsymbol{\alpha}} is derived from the intercept as 
-        \eqn{\boldsymbol{\alpha} = (I_d - \Gamma)^{-1} \boldsymbol{c}}, 
-        using the clipped \eqn{\Gamma}. If \eqn{I_d - \Gamma} is singular, 
-        the mean of the observed \eqn{\boldsymbol{y}} is used instead.}
-  \item{\eqn{B} is taken directly from the estimated slopes of 
-        \eqn{\boldsymbol{x}_t}.}
-  \item{All values are clipped to the bounds of the optimization, so that 
-        the starting values are always a feasible point for the optimizer.}
-}
-
-Only time points where all variables of the regression are observed are 
-used. As the regression contains lagged values of \eqn{\boldsymbol{y}}, 
-this requires consecutive observations of the dependent variables. If too 
-few such time points remain to estimate the parameters (or if the 
-regression is rank deficient), a warning is given and the midpoints of the
-bounds are returned instead.
+From these estimates, parameters of the discounting models are then computed
+according to their relationship to these models, as described in Vanhasbroeck
+et al. (2024) and in the Supplementary Materials of the paper.
 }
 \examples{
-# Simulate data from an exponential discounting model
-data <- simulate(
-  exponential(
-    parameters = list(
-      "alpha" = 0.5, 
-      "beta" = as.matrix(2),
-      "gamma" = as.matrix(0.75)
-    ),
-    covariance = as.matrix(1)
+# Create an exponential discounting model 
+model <- exponential(
+  parameters = list(
+    "alpha" = 0.5, 
+    "beta" = as.matrix(2),
+    "gamma" = as.matrix(0.75)
   ),
+  covariance = as.matrix(1)
+)
+
+# Simulate data from this model
+data <- simulate(
+  model,
   X = rnorm(200)
 )
 
 # Starting values based on the VARX solution
-initial_condition(exponential(), data)
+initial_condition(
+  exponential(), 
+  data
+)
 
 # Starting values based on the Hannan-Rissanen solution
-initial_condition(exponential(), data, method = "hannan_rissanen")
+initial_condition(
+  exponential(), 
+  data, 
+  method = "hannan_rissanen"
+)
 
-}
-\references{
-Hannan, E. J., & Rissanen, J. (1982). Recursive estimation of mixed 
-autoregressive-moving average order. \emph{Biometrika, 69}(1), 81-94.
-
-Vanhasbroeck, N., Loossens, T., & Tuerlinckx, F. (2024). Two peas in a pod: 
-Discounting models as a special case of the VARMAX. \emph{Journal of 
-Mathematical Psychology}, Article 102856.
 }
 \concept{estimation}
