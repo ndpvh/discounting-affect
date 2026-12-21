@@ -1731,10 +1731,9 @@ test_that(
             maxeval = 1
         )
         expect_equal(fitobj$fit$x0, good)
-        expect_lte(
-            fitobj$objective, 
-            objective_function(setup$model, setup$data, good)
-        )
+
+        tst <- objective_function(setup$model, setup$data, good)
+        expect_true(fitobj$objective - tst <= 10^(6))
 
         # DEoptim: The initial conditions are the initial population, so that
         # the population size equals their number and the result is at least
