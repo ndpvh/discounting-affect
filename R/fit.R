@@ -630,13 +630,13 @@ setMethod(
 #' Parameters of each \eqn{VARMAX} are estimated through a closed-form least 
 #' squares solution, using one of two methods (defined through the \code{methods}
 #' argument. First, \code{"varx"} (default) uses the parameters of a corresponding 
-#' \eqn{VARX} instead of a \eqn{VARMAX}. Second, \{"hannan_rissanen"} uses the two-step 
-#' procedure proposed by Hannan and Rissanen (1982) in which first a multi-lagged
-#' \eqn{VARX} is estimated and used to estimate the innovations \eqn{\bm{\epsilon}},
-#' after which these residuals are included in the estimation of the more general
-#' \eqn{VARMAX}. The second procedure is a bit more involved but may lead to 
-#' more accurate parameter estimates to-be-used as initial conditions in the 
-#' estimation procedure.
+#' \eqn{VARX} instead of a \eqn{VARMAX}. Second, \code{"hannan_rissanen"} uses 
+#' the two-step procedure proposed by Hannan and Rissanen (1982) in which first 
+#' a multi-lagged \eqn{VARX} is estimated and used to estimate the innovations 
+#' \eqn{\bm{\epsilon}}, after which these residuals are included in the 
+#' estimation of the more general \eqn{VARMAX}. The second procedure is a bit 
+#' more involved but may lead to more accurate parameter estimates to-be-used as 
+#' initial conditions in the estimation procedure.
 #' 
 #' From these estimates, parameters of the discounting models are then computed
 #' according to their relationship to these models, as described in Vanhasbroeck
@@ -655,7 +655,7 @@ setMethod(
 #' \code{\link[discounting]{fit}}. Defaults to \code{"isotropic"}.
 #' @param lower,upper Numeric vector containing lower and upper bounds for the 
 #' parameters. Uses the same defaults as \code{\link[discounting]{get_bounds}}.
-#' @param lags Integer denoting the number of lags of the long \eqn{VARX(p)}
+#' @param lags Integer denoting the number of lags of the long \eqn{VARX}
 #' in the first step of the \code{"hannan_rissanen"} method. Ignored when 
 #' \code{method = "varx"}. Defaults to \code{10}.
 #' @param ... Additional arguments passed on to the methods.
