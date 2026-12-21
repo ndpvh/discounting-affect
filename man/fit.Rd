@@ -18,6 +18,11 @@ fit(model, data, ...)
   upper = NULL,
   method = "Nelder-Mead",
   na.rm = TRUE,
+  initial = NULL,
+  n_initial = NULL,
+  sd = 0.25,
+  adjust = FALSE,
+  lags = 10,
   ...
 )
 
@@ -42,7 +47,7 @@ defining the model to evaluate the objective function for.}
 \item{data}{Instance of the \code{\link[discounting]{dataset-class}}
 containing the data to fit the model to.}
 
-\item{...}{Arguments passed on to the control parameters of the optimizer, 
+\item{...}{Arguments passed on to the control parameters of the optimizer,
 either to \code{\link[DEoptim]{DEoptim.control}}, the \code{opts} 
 argument of \code{\link[nloptr]{nloptr}}, the \code{control} list of the 
 \code{\link[stats]{optim}} function, or to the additional arguments of your
@@ -77,8 +82,60 @@ parameters in the estimation routine. Uses the same defaults as
 if \code{optimizer} is not \code{"optim"}, in which case the native arguments
 of the other optimization packages can be used.}
 
-\item{na.rm}{Logical denoting whether to remove NAs in the calculation of the 
+\item{na.rm}{Logical denoting whether to remove NAs in the calculation of the
 sum squared error. Defaults to \code{TRUE}.}
+
+\item{initial}{Specification of the initial conditions of the optimization.
+Can be one of three things. First, \code{NULL} (default), in which case the
+optimizer generates its own initial conditions (a random draw within the
+bounds for \code{"nloptr"} and \code{"optim"}, the default initial population
+of \code{"DEoptim"}, or whatever a custom optimizer does). Second, a
+character vector containing \code{"varx"} and/or \code{"hannan_rissanen"},
+in which case the initial conditions are derived from
+\code{\link[discounting]{initial_condition}} using the provided method(s).
+Methods that fail (e.g., due to too many missing values) are dropped, and 
+if all of them fail, a warning is given and the optimizer's own initial 
+conditions are used instead. For each of the \code{m} remaining methods, 
+\code{ceiling(n_initial / m)} initial conditions are generated: The 
+deterministic estimate is used as the first one and the remaining ones are 
+drawn around it through \code{\link[discounting]{rbounded}}. Afterwards, 
+only the first \code{n_initial} initial conditions are retained. Third, a 
+function that generates the initial conditions itself. 
+This function is called with the arguments \code{n} (\code{n_initial}), 
+\code{model}, \code{data}, \code{lower} and \code{upper} (the bounds of 
+the parameters, with one value per parameter, as used in the optimization),
+and \code{dynamics}. It is therefore advised to include \code{...} in the 
+definition of this function, so that arguments that are not needed can be
+ignored. The function should return a matrix with one row per initial 
+condition and one column per parameter, or a vector in case of a single 
+initial condition. Note that the output of this function is used as is: It 
+is the responsibility of the user to ensure that the initial conditions 
+fall within the bounds of the parameters. See Details for how the initial
+conditions are used by the different optimizers.}
+
+\item{n_initial}{Integer denoting the number of initial conditions to
+generate when \code{initial} is not \code{NULL}. Defaults to \code{NULL}, in
+which case the argument \code{NP} in \code{...} is used if provided. 
+Otherwise, a warning is given and a single initial condition is used. If 
+both \code{n_initial} and \code{NP} are provided, a warning is given and 
+\code{NP} initial conditions are generated instead. Should be larger than 
+\code{0}, otherwise an error is thrown.}
+
+\item{sd}{Numeric denoting the standard deviation used by
+\code{\link[discounting]{rbounded}} when drawing initial conditions around
+the estimates of \code{\link[discounting]{initial_condition}}. Only used
+when \code{initial} is a character vector. Defaults to \code{0.25}.}
+
+\item{adjust}{Logical denoting whether \code{\link[discounting]{rbounded}} 
+should adjust the estimates of \code{\link[discounting]{initial_condition}}
+when drawing initial conditions around them, ensuring variation in the 
+initial conditions even when estimates lie on the bounds. Only used when 
+\code{initial} is a character vector. Defaults to \code{FALSE}.}
+
+\item{lags}{Integer denoting the number of lags of the long \eqn{VARX} used
+in the first step of the Hannan-Rissanen method, passed on to 
+\code{\link[discounting]{initial_condition}}. Only used when \code{initial}
+is a character vector. Defaults to \code{10}.}
 
 \item{deterministic_fit}{Logical denoting whether to estimate the parameters 
 of the distributed lag model through the analytic least-squares solution 
@@ -135,11 +192,31 @@ additional argument, for example specifying the maximal number of iterations
 or controlling other aspects of the estimation routine. These can be specified
 in the \code{fit} function through the optional arguments \code{...}.
 
-The custom optimization function should, minimally, output a named list with 
-slots \code{"parameters"} and \code{"objective"}, containing the final 
-result of the parameter estimation and the value of the objective function 
-for this final parameter set respectively. These will then be used by the 
+The custom optimization function should, minimally, output a named list with
+slots \code{"parameters"} and \code{"objective"}, containing the final
+result of the parameter estimation and the value of the objective function
+for this final parameter set respectively. These will then be used by the
 \code{fit} function as final results of the optimization procedure.
+
+Initial conditions can be provided through the arguments \code{initial},
+\code{n_initial}, \code{sd}, and \code{adjust}. These result in a matrix of
+initial conditions with one row per initial condition, which is used 
+differently depending on the optimizer. For \code{"DEoptim"}, the matrix is 
+used as the initial population (\code{initialpop} in
+\code{\link[DEoptim]{DEoptim.control}}), unless an initial population was 
+provided by the user in \code{...}. If the population size \code{NP} was 
+provided as well, it takes precedence over \code{n_initial} (see 
+\code{n_initial}). If more initial conditions are generated than requested 
+(e.g., by a user-specified function in \code{initial}), only the first 
+ones are retained.
+For \code{"nloptr"} and \code{"optim"}, only the initial condition with the 
+lowest value of the objective function is used as the starting point of the
+optimization. For a custom optimizer, the initial conditions are passed on 
+through the argument \code{initial}, but only if the custom function has an 
+argument with this name. Otherwise, the initial conditions are not passed 
+on. The same precedence of \code{NP} as for \code{"DEoptim"} applies. 
+Whenever \code{n_initial = 1}, a single initial condition (a vector) is used
+for all optimizers, in which case \code{"DEoptim"} ignores it.
 }
 \examples{
 # Simulate data to use for this example

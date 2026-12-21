@@ -1212,3 +1212,562 @@ test_that(
         }
     }
 )
+
+
+
+################################################################################
+# INITIAL CONDITIONS THROUGH FIT
+
+# Data and model shared across the tests below
+fit_initial_setup <- function() {
+    set.seed(10)
+    my_model <- exponential(
+        parameters = list(
+            "alpha" = c(0.5, -0.5),
+            "beta" = matrix(c(1, -0.5, 0.5, 1), nrow = 2, ncol = 2),
+            "gamma" = diag(2) * 0.6
+        ),
+        covariance = diag(2) * 0.25
+    )
+    data <- simulate(my_model, X = matrix(rnorm(400), ncol = 2))
+
+    list(
+        model = exponential(d = 2, k = 2),
+        data = data,
+        bounds = get_bounds(exponential(d = 2, k = 2), dynamics = "isotropic")
+    )
+}
+
+# Record the starting values with which stats::optim is called, as these 
+# cannot be retrieved from its output. Tracing is removed at the end of the 
+# test calling this function
+capture_optim_start <- function(env = parent.frame()) {
+    captured <- new.env()
+    suppressMessages(
+        trace(
+            "optim", 
+            tracer = bquote(assign("par", par, envir = .(captured))), 
+            where = asNamespace("stats"),
+            print = FALSE
+        )
+    )
+    withr::defer(
+        suppressMessages(untrace("optim", where = asNamespace("stats"))), 
+        envir = env
+    )
+
+    return(captured)
+}
+
+# Custom optimizer that only records what it receives, returning the first 
+# initial condition (or the lower bound if no initial conditions were given)
+recording_optimizer <- function(obj, lower, upper, initial = NULL, ...) {
+    x <- if(is.null(initial)) {
+        lower
+    } else if(is.matrix(initial)) {
+        initial[1, ]
+    } else {
+        initial
+    }
+
+    list(
+        parameters = x,
+        objective = obj(x),
+        initial = initial,
+        dots = list(...)
+    )
+}
+
+test_that(
+    "Initial conditions in fit: Errors and warnings",
+    {
+        setup <- fit_initial_setup()
+
+        # Unknown method
+        expect_error(
+            fit(setup$model, setup$data, initial = "unknown", n_initial = 1, optimizer = "optim"),
+            "Method for the creation of an initial condition not recognized."
+        )
+
+        # Wrong type for `initial`
+        expect_error(
+            fit(setup$model, setup$data, initial = 1:3, n_initial = 1, optimizer = "optim"),
+            "Method for the creation of an initial condition not recognized."
+        )
+
+        # Number of initial conditions equal to or lower than 0
+        for(n in c(0, -1)) {
+            expect_error(
+                fit(setup$model, setup$data, initial = "varx", n_initial = n, optimizer = "optim"),
+                "The argument `n_initial` is set equal to or lower than 0."
+            )
+        }
+
+        # No number of initial conditions and no population size: Warning and 
+        # a single initial condition
+        expect_warning(
+            fitobj <- fit(
+                setup$model, 
+                setup$data, 
+                initial = "varx", 
+                optimizer = recording_optimizer
+            ),
+            "Argument `n_initial` is empty. Resuming with 1 initial condition."
+        )
+        expect_equal(
+            fitobj$fit$initial, 
+            initial_condition(setup$model, setup$data, method = "varx")
+        )
+
+        # No valid initial conditions: Warning and fallback on the default of 
+        # the optimizer. Here, the data contain no consecutive observations, so
+        # that none of the methods can be estimated
+        sparse <- setup$data
+        sparse@Y[seq(2, sparse@N, by = 2), ] <- NA
+
+        expect_warning(
+            fitobj <- fit(
+                setup$model, 
+                sparse, 
+                initial = c("varx", "hannan_rissanen"), 
+                n_initial = 10,
+                optimizer = recording_optimizer
+            ),
+            "No valid initial conditions could be generated."
+        )
+        expect_null(fitobj$fit$initial)
+
+        # Both the number of initial conditions and the population size are 
+        # provided: Warning and NP takes precedence
+        expect_warning(
+            fitobj <- fit(
+                setup$model, 
+                setup$data, 
+                initial = "varx", 
+                n_initial = 20,
+                NP = 10,
+                optimizer = recording_optimizer
+            ),
+            "Both `n_initial` and `NP` are defined. Generating `NP` initial conditions."
+        )
+        expect_equal(fitobj$fit$dots$NP, 10)
+        expect_equal(nrow(fitobj$fit$initial), 10)
+        expect_equal(
+            fitobj$fit$initial[1, ], 
+            initial_condition(setup$model, setup$data, method = "varx")
+        )
+
+        # Also when NP is larger than the requested number of initial 
+        # conditions
+        expect_warning(
+            fitobj <- fit(
+                setup$model, 
+                setup$data, 
+                initial = c("varx", "hannan_rissanen"), 
+                n_initial = 10,
+                NP = 20,
+                optimizer = recording_optimizer
+            ),
+            "Both `n_initial` and `NP` are defined. Generating `NP` initial conditions."
+        )
+        expect_equal(nrow(fitobj$fit$initial), 20)
+        expect_false(any(is.na(fitobj$fit$initial)))
+
+        # A user-specified function that returns more initial conditions than 
+        # the population size: Only the first NP are retained
+        many <- function(n, lower, upper, ...) {
+            rbind(
+                matrix(lower, nrow = n, ncol = length(lower), byrow = TRUE),
+                matrix(upper, nrow = n, ncol = length(upper), byrow = TRUE)
+            )
+        }
+        fitobj <- expect_no_warning(
+            fit(
+                setup$model, 
+                setup$data, 
+                initial = many, 
+                NP = 10,
+                optimizer = recording_optimizer
+            )
+        )
+        expect_equal(
+            fitobj$fit$initial, 
+            matrix(setup$bounds$lower, nrow = 10, ncol = length(setup$bounds$lower), byrow = TRUE)
+        )
+    }
+)
+
+test_that(
+    "Initial conditions in fit: Default leaves the optimizer alone",
+    {
+        setup <- fit_initial_setup()
+
+        # Custom optimizer does not receive any initial conditions
+        fitobj <- fit(setup$model, setup$data, optimizer = recording_optimizer)
+        expect_null(fitobj$fit$initial)
+
+        # Custom optimizer without an `initial` argument still works when 
+        # initial conditions are requested, and they are not passed on 
+        # through `...`
+        no_initial <- function(obj, lower, upper, ...) {
+            list(parameters = lower, objective = obj(lower), dots = list(...))
+        }
+        fitobj <- fit(
+            setup$model, 
+            setup$data, 
+            initial = "varx", 
+            n_initial = 10,
+            optimizer = no_initial
+        )
+        expect_false("initial" %in% names(fitobj$fit$dots))
+
+        # optim and nloptr start from the same random initial condition as 
+        # before when initial = NULL
+        set.seed(1)
+        x0 <- runif(
+            length(setup$bounds$lower), 
+            min = setup$bounds$lower, 
+            max = setup$bounds$upper
+        )
+
+        set.seed(1)
+        fitobj <- fit(
+            setup$model, 
+            setup$data, 
+            optimizer = "nloptr", 
+            algorithm = "NLOPT_LN_BOBYQA", 
+            maxeval = 1
+        )
+        expect_equal(fitobj$fit$x0, x0)
+
+        captured <- capture_optim_start()
+        set.seed(1)
+        fitobj <- fit(setup$model, setup$data, optimizer = "optim", maxit = 1)
+        expect_equal(captured$par, x0)
+    }
+)
+
+test_that(
+    "Initial conditions in fit: Generated from initial_condition",
+    {
+        setup <- fit_initial_setup()
+
+        varx <- initial_condition(setup$model, setup$data, method = "varx")
+        hr <- initial_condition(setup$model, setup$data, method = "hannan_rissanen")
+
+        for(n in c(2, 9, 10)) {
+            fitobj <- fit(
+                setup$model, 
+                setup$data, 
+                initial = c("varx", "hannan_rissanen"), 
+                n_initial = n,
+                optimizer = recording_optimizer
+            )
+            inx <- fitobj$fit$initial
+
+            # Format: n rows, one column per parameter, within bounds
+            expect_true(is.matrix(inx))
+            expect_equal(dim(inx), c(n, length(setup$bounds$lower)))
+            expect_false(any(is.na(inx)))
+            for(i in seq_len(n)) {
+                expect_true(all(inx[i, ] >= setup$bounds$lower & inx[i, ] <= setup$bounds$upper))
+            }
+
+            # The deterministic estimates are the first initial condition per
+            # method, with ceiling(n / 2) initial conditions per method
+            expect_equal(inx[1, ], varx)
+            expect_equal(inx[ceiling(n / 2) + 1, ], hr)
+        }
+
+        # A single initial condition: The deterministic estimate with the 
+        # lowest value of the objective function, passed on as a vector
+        fitobj <- fit(
+            setup$model, 
+            setup$data, 
+            initial = c("varx", "hannan_rissanen"), 
+            n_initial = 1,
+            optimizer = recording_optimizer
+        )
+        candidates <- list(varx, hr)
+        sse <- sapply(candidates, \(x) objective_function(setup$model, setup$data, x))
+        expect_false(is.matrix(fitobj$fit$initial))
+        expect_equal(fitobj$fit$initial, candidates[[which.min(sse)]])
+
+        # With sd = 0, all initial conditions of a method equal the 
+        # deterministic estimate
+        fitobj <- fit(
+            setup$model, 
+            setup$data, 
+            initial = c("varx", "hannan_rissanen"), 
+            n_initial = 6,
+            sd = 0,
+            optimizer = recording_optimizer
+        )
+        expect_equal(
+            fitobj$fit$initial, 
+            rbind(varx, varx, varx, hr, hr, hr) |> unname()
+        )
+
+        # With sd > 0, the drawn initial conditions vary around the estimates
+        fitobj <- fit(
+            setup$model, 
+            setup$data, 
+            initial = "varx", 
+            n_initial = 10,
+            sd = 0.5,
+            optimizer = recording_optimizer
+        )
+        expect_true(all(apply(fitobj$fit$initial, 2, stats::sd) > 0))
+
+        # The argument `adjust` is passed on to `rbounded`. Here, the upper 
+        # bound on beta is chosen so that the estimates of beta[1, 1] and 
+        # beta[2, 2] lie on this bound. Without adjustment, these remain on the
+        # bound; with adjustment, they vary below it.
+        for(adjust in c(FALSE, TRUE)) {
+            fitobj <- fit(
+                setup$model, 
+                setup$data, 
+                initial = "varx", 
+                n_initial = 10,
+                lower = c(-1, -0.5, 0.001),
+                upper = c(1, 0.5, 0.999),
+                sd = 0.5,
+                adjust = adjust,
+                optimizer = recording_optimizer
+            )
+            on_bound <- fitobj$fit$initial[, c(3, 6)]
+
+            if(adjust) {
+                expect_true(all(on_bound[-1, ] < 0.5))
+                expect_true(all(apply(on_bound, 2, stats::sd) > 0))
+            } else {
+                expect_true(all(on_bound == 0.5))
+            }
+        }
+
+        # When one of the methods fails, all initial conditions are generated 
+        # by the remaining one. Here, a missing value every 8th observation 
+        # leaves too few consecutive observations for the long-run VARX of 
+        # Hannan-Rissanen, while the VARX can still be estimated
+        gaps <- setup$data
+        gaps@Y[seq(8, gaps@N, by = 8), ] <- NA
+
+        varx_gaps <- initial_condition(setup$model, gaps, method = "varx")
+        expect_false(any(is.na(varx_gaps)))
+        expect_true(any(is.na(suppressWarnings(
+            initial_condition(setup$model, gaps, method = "hannan_rissanen")
+        ))))
+
+        fitobj <- fit(
+            setup$model, 
+            gaps, 
+            initial = c("varx", "hannan_rissanen"), 
+            n_initial = 10,
+            sd = 0,
+            optimizer = recording_optimizer
+        )
+        expect_equal(
+            fitobj$fit$initial, 
+            matrix(varx_gaps, nrow = 10, ncol = length(varx_gaps), byrow = TRUE)
+        )
+
+        # The argument `lags` is passed on to the Hannan-Rissanen method. With 
+        # the gaps in the data, the default of 10 lags fails while 3 lags 
+        # still work
+        hr_gaps <- initial_condition(
+            setup$model, 
+            gaps, 
+            method = "hannan_rissanen", 
+            lags = 3
+        )
+        expect_false(any(is.na(hr_gaps)))
+
+        fitobj <- fit(
+            setup$model, 
+            gaps, 
+            initial = "hannan_rissanen", 
+            n_initial = 1,
+            lags = 3,
+            optimizer = recording_optimizer
+        )
+        expect_equal(fitobj$fit$initial, hr_gaps)
+        expect_false("lags" %in% names(fitobj$fit$dots))
+
+        expect_warning(
+            fit(
+                setup$model, 
+                gaps, 
+                initial = "hannan_rissanen", 
+                n_initial = 1,
+                optimizer = recording_optimizer
+            ),
+            "No valid initial conditions could be generated."
+        )
+
+        # Default number of initial conditions: NP if provided
+        fitobj <- fit(
+            setup$model, 
+            setup$data, 
+            initial = "varx", 
+            NP = 30,
+            optimizer = recording_optimizer
+        )
+        expect_equal(nrow(fitobj$fit$initial), 30)
+    }
+)
+
+test_that(
+    "Initial conditions in fit: User-specified function",
+    {
+        setup <- fit_initial_setup()
+
+        # Function receives the requested arguments and its result is passed
+        # on to the optimizer
+        received <- NULL
+        my_initial <- function(n, model, data, lower, upper, dynamics, ...) {
+            received <<- list(
+                n = n, 
+                model = model, 
+                data = data, 
+                lower = lower, 
+                upper = upper, 
+                dynamics = dynamics
+            )
+
+            matrix((lower + upper) / 2, nrow = n, ncol = length(lower), byrow = TRUE)
+        }
+
+        fitobj <- fit(
+            setup$model, 
+            setup$data, 
+            initial = my_initial, 
+            n_initial = 7,
+            optimizer = recording_optimizer
+        )
+
+        expect_equal(received$n, 7)
+        expect_identical(received$model, setup$model)
+        expect_identical(received$data, setup$data)
+        expect_equal(received$lower, setup$bounds$lower)
+        expect_equal(received$upper, setup$bounds$upper)
+        expect_equal(received$dynamics, "isotropic")
+        expect_equal(
+            fitobj$fit$initial, 
+            matrix(
+                (setup$bounds$lower + setup$bounds$upper) / 2, 
+                nrow = 7, 
+                ncol = length(setup$bounds$lower), 
+                byrow = TRUE
+            )
+        )
+
+        # Function that only uses some of the arguments
+        fitobj <- fit(
+            setup$model, 
+            setup$data, 
+            initial = function(n, lower, ...) matrix(lower, nrow = n, ncol = length(lower), byrow = TRUE), 
+            n_initial = 4,
+            optimizer = recording_optimizer
+        )
+        expect_equal(dim(fitobj$fit$initial), c(4, length(setup$bounds$lower)))
+
+        # A vector is used as a single initial condition
+        fitobj <- fit(
+            setup$model, 
+            setup$data, 
+            initial = function(lower, upper, ...) (lower + upper) / 2, 
+            n_initial = 1,
+            optimizer = recording_optimizer
+        )
+        expect_equal(
+            fitobj$fit$initial, 
+            (setup$bounds$lower + setup$bounds$upper) / 2
+        )
+    }
+)
+
+test_that(
+    "Initial conditions in fit: Use by the different optimizers",
+    {
+        setup <- fit_initial_setup()
+
+        # Initial conditions of which the second is the best one
+        good <- initial_condition(setup$model, setup$data, method = "varx")
+        candidates <- rbind(
+            setup$bounds$lower, 
+            good, 
+            setup$bounds$upper
+        ) |> 
+            unname()
+        my_initial <- function(...) candidates
+
+        # optim: Starts from the best initial condition
+        captured <- capture_optim_start()
+        fitobj <- fit(
+            setup$model, 
+            setup$data, 
+            initial = my_initial, 
+            n_initial = 3,
+            optimizer = "optim",
+            maxit = 1
+        )
+        expect_equal(captured$par, good)
+
+        # nloptr: Starts from the best initial condition, so that the result is
+        # at least as good as this one
+        fitobj <- fit(
+            setup$model, 
+            setup$data, 
+            initial = my_initial, 
+            n_initial = 3,
+            optimizer = "nloptr",
+            algorithm = "NLOPT_LN_BOBYQA",
+            maxeval = 1
+        )
+        expect_equal(fitobj$fit$x0, good)
+        expect_lte(
+            fitobj$objective, 
+            objective_function(setup$model, setup$data, good)
+        )
+
+        # DEoptim: The initial conditions are the initial population, so that
+        # the population size equals their number and the result is at least
+        # as good as the best initial condition
+        fitobj <- fit(
+            setup$model, 
+            setup$data, 
+            initial = c("varx", "hannan_rissanen"), 
+            n_initial = 80,
+            optimizer = "DEoptim",
+            itermax = 1,
+            trace = FALSE
+        )
+        expect_equal(fitobj$fit$member$pop |> nrow(), 80)
+        expect_lte(
+            fitobj$objective, 
+            objective_function(setup$model, setup$data, good)
+        )
+
+        # A user-specified initial population in the control arguments takes
+        # precedence over the generated initial conditions
+        set.seed(1)
+        pop <- rbounded(
+            90, 
+            good, 
+            setup$bounds$lower, 
+            setup$bounds$upper, 
+            sd = 0.1
+        )
+        fitobj <- fit(
+            setup$model, 
+            setup$data, 
+            initial = "varx", 
+            n_initial = 80,
+            optimizer = "DEoptim",
+            initialpop = pop,
+            itermax = 1,
+            trace = FALSE
+        )
+        expect_equal(fitobj$fit$member$pop |> nrow(), 90)
+    }
+)

@@ -164,12 +164,32 @@ setMethod(
 #' or controlling other aspects of the estimation routine. These can be specified
 #' in the \code{fit} function through the optional arguments \code{...}.
 #' 
-#' The custom optimization function should, minimally, output a named list with 
-#' slots \code{"parameters"} and \code{"objective"}, containing the final 
-#' result of the parameter estimation and the value of the objective function 
-#' for this final parameter set respectively. These will then be used by the 
-#' \code{fit} function as final results of the optimization procedure. 
-#' 
+#' The custom optimization function should, minimally, output a named list with
+#' slots \code{"parameters"} and \code{"objective"}, containing the final
+#' result of the parameter estimation and the value of the objective function
+#' for this final parameter set respectively. These will then be used by the
+#' \code{fit} function as final results of the optimization procedure.
+#'
+#' Initial conditions can be provided through the arguments \code{initial},
+#' \code{n_initial}, \code{sd}, and \code{adjust}. These result in a matrix of
+#' initial conditions with one row per initial condition, which is used 
+#' differently depending on the optimizer. For \code{"DEoptim"}, the matrix is 
+#' used as the initial population (\code{initialpop} in
+#' \code{\link[DEoptim]{DEoptim.control}}), unless an initial population was 
+#' provided by the user in \code{...}. If the population size \code{NP} was 
+#' provided as well, it takes precedence over \code{n_initial} (see 
+#' \code{n_initial}). If more initial conditions are generated than requested 
+#' (e.g., by a user-specified function in \code{initial}), only the first 
+#' ones are retained.
+#' For \code{"nloptr"} and \code{"optim"}, only the initial condition with the 
+#' lowest value of the objective function is used as the starting point of the
+#' optimization. For a custom optimizer, the initial conditions are passed on 
+#' through the argument \code{initial}, but only if the custom function has an 
+#' argument with this name. Otherwise, the initial conditions are not passed 
+#' on. The same precedence of \code{NP} as for \code{"DEoptim"} applies. 
+#' Whenever \code{n_initial = 1}, a single initial condition (a vector) is used
+#' for all optimizers, in which case \code{"DEoptim"} ignores it.
+#'
 #' @param model Instance of the \code{\link[discounting]{model-class}}, 
 #' defining the model to evaluate the objective function for.
 #' @param data Instance of the \code{\link[discounting]{dataset-class}}
@@ -198,9 +218,56 @@ setMethod(
 #' @param method Character denoting the method to be used for estimation. Ignored
 #' if \code{optimizer} is not \code{"optim"}, in which case the native arguments
 #' of the other optimization packages can be used.
-#' @param na.rm Logical denoting whether to remove NAs in the calculation of the 
+#' @param na.rm Logical denoting whether to remove NAs in the calculation of the
 #' sum squared error. Defaults to \code{TRUE}.
-#' @param ... Arguments passed on to the control parameters of the optimizer, 
+#' @param initial Specification of the initial conditions of the optimization.
+#' Can be one of three things. First, \code{NULL} (default), in which case the
+#' optimizer generates its own initial conditions (a random draw within the
+#' bounds for \code{"nloptr"} and \code{"optim"}, the default initial population
+#' of \code{"DEoptim"}, or whatever a custom optimizer does). Second, a
+#' character vector containing \code{"varx"} and/or \code{"hannan_rissanen"},
+#' in which case the initial conditions are derived from
+#' \code{\link[discounting]{initial_condition}} using the provided method(s).
+#' Methods that fail (e.g., due to too many missing values) are dropped, and 
+#' if all of them fail, a warning is given and the optimizer's own initial 
+#' conditions are used instead. For each of the \code{m} remaining methods, 
+#' \code{ceiling(n_initial / m)} initial conditions are generated: The 
+#' deterministic estimate is used as the first one and the remaining ones are 
+#' drawn around it through \code{\link[discounting]{rbounded}}. Afterwards, 
+#' only the first \code{n_initial} initial conditions are retained. Third, a 
+#' function that generates the initial conditions itself. 
+#' This function is called with the arguments \code{n} (\code{n_initial}), 
+#' \code{model}, \code{data}, \code{lower} and \code{upper} (the bounds of 
+#' the parameters, with one value per parameter, as used in the optimization),
+#' and \code{dynamics}. It is therefore advised to include \code{...} in the 
+#' definition of this function, so that arguments that are not needed can be
+#' ignored. The function should return a matrix with one row per initial 
+#' condition and one column per parameter, or a vector in case of a single 
+#' initial condition. Note that the output of this function is used as is: It 
+#' is the responsibility of the user to ensure that the initial conditions 
+#' fall within the bounds of the parameters. See Details for how the initial
+#' conditions are used by the different optimizers.
+#' @param n_initial Integer denoting the number of initial conditions to
+#' generate when \code{initial} is not \code{NULL}. Defaults to \code{NULL}, in
+#' which case the argument \code{NP} in \code{...} is used if provided. 
+#' Otherwise, a warning is given and a single initial condition is used. If 
+#' both \code{n_initial} and \code{NP} are provided, a warning is given and 
+#' \code{NP} initial conditions are generated instead. Should be larger than 
+#' \code{0}, otherwise an error is thrown.
+#' @param sd Numeric denoting the standard deviation used by
+#' \code{\link[discounting]{rbounded}} when drawing initial conditions around
+#' the estimates of \code{\link[discounting]{initial_condition}}. Only used
+#' when \code{initial} is a character vector. Defaults to \code{0.25}.
+#' @param adjust Logical denoting whether \code{\link[discounting]{rbounded}} 
+#' should adjust the estimates of \code{\link[discounting]{initial_condition}}
+#' when drawing initial conditions around them, ensuring variation in the 
+#' initial conditions even when estimates lie on the bounds. Only used when 
+#' \code{initial} is a character vector. Defaults to \code{FALSE}.
+#' @param lags Integer denoting the number of lags of the long \eqn{VARX} used
+#' in the first step of the Hannan-Rissanen method, passed on to 
+#' \code{\link[discounting]{initial_condition}}. Only used when \code{initial}
+#' is a character vector. Defaults to \code{10}.
+#' @param ... Arguments passed on to the control parameters of the optimizer,
 #' either to \code{\link[DEoptim]{DEoptim.control}}, the \code{opts} 
 #' argument of \code{\link[nloptr]{nloptr}}, the \code{control} list of the 
 #' \code{\link[stats]{optim}} function, or to the additional arguments of your
@@ -265,13 +332,18 @@ setMethod(
              upper = NULL,
              method = "Nelder-Mead",
              na.rm = TRUE,
+             initial = NULL,
+             n_initial = NULL,
+             sd = 0.25,
+             adjust = FALSE,
+             lags = 10,
              ...) {
-        
+
         # Extract the bounds of the model to be optimized
         bounds <- get_bounds(
-            model, 
+            model,
             dynamics = dynamics,
-            lower = lower, 
+            lower = lower,
             upper = upper
         )
 
@@ -279,20 +351,198 @@ setMethod(
         obj <- function(x) objective_function(
             model,
             data,
-            x, 
+            x,
             dynamics = dynamics,
             na.rm = na.rm
         )
 
+        # Capture the additional arguments, as these may need to be changed
+        # in accordance with the initial conditions (e.g., NP for DEoptim)
+        dots <- list(...)
+
+        # If requested, generate initial conditions for the estimation. If none
+        # are requested, the defaults of the optimizers will be used instead. 
+        inx <- NULL
+        if(!is.null(initial)) {
+            # If no number is provided, check whether the optimizer may be 
+            # population-based. Checked against the presence of the NP argument
+            # in the unlisted arguments. Otherwise, keeps it at 1.
+            if(is.null(n_initial)) {
+                if(!is.null(dots$NP) && !is.na(dots$NP)) {
+                    n_initial <- dots$NP
+                } else {
+                    warning("Argument `n_initial` is empty. Resuming with 1 initial condition.")
+
+                    n_initial <- 1
+                }
+
+            } else if(n_initial <= 0) {
+                stop("The argument `n_initial` is set equal to or lower than 0.")
+
+            } else if(!is.null(dots$NP)) {
+                warning("Both `n_initial` and `NP` are defined. Generating `NP` initial conditions.")
+
+                n_initial <- dots$NP
+            }
+
+            # Check whether `initial` is a function or a method. 
+            if(is.function(initial)) {
+                # In case of a function, we just execute it and take the output
+                # as the initial condition.
+                inx <- initial(
+                    n = n_initial,
+                    model = model,
+                    data = data,
+                    lower = bounds$lower,
+                    upper = bounds$upper,
+                    dynamics = dynamics
+                )
+
+                # A vector is interpreted as a single initial condition
+                if(!is.matrix(inx)) {
+                    inx <- matrix(inx, nrow = 1)
+                }
+
+            } else if(is.character(initial)) {
+                # Check whether the requested methods are known
+                if(!all(initial %in% c("varx", "hannan_rissanen"))) {
+                    stop("Method for the creation of an initial condition not recognized.")
+                }
+
+                # If a character, we use the package-internal initial-condition
+                # functions to determine the initial condition. Loop over all 
+                # requested methods and retain those that worked (e.g., a method
+                # may fail due to too many missing values). Warnings are 
+                # suppressed, as a failed method is dealt with below.
+                inx <- lapply(
+                    initial, 
+                    function(method) {
+                        inx <- initial_condition(
+                            model, 
+                            data, 
+                            method = method, 
+                            dynamics = dynamics,
+                            lower = lower,
+                            upper = upper, 
+                            lags = lags
+                        ) |> 
+                            suppressWarnings()
+
+                        if(any(is.na(inx))) {
+                            inx <- rep(NA, length(inx))
+                        }
+
+                        return(inx)
+                    }
+                )
+                inx <- do.call("rbind", inx) 
+
+                # Check whether the initial conditions remain. If not, then we 
+                # need to continue without any
+                idx <- !is.na(inx[, 1])
+                inx <- inx[idx, , drop = FALSE]
+                
+                if(nrow(inx) == 0) {
+                    inx <- NULL
+
+                } else {
+                    # Check whether multiple initial conditions are requested and 
+                    # generate them if they are, dividing them across the methods
+                    # that worked. Per method, the deterministic estimate is always
+                    # the first one, while the others are generated using the 
+                    # `rbounded` function.
+                    n_method <- ceiling(n_initial / nrow(inx))
+                    if(n_method > 1) {
+                        inx <- lapply(
+                            seq_len(nrow(inx)), 
+                            function(i) {
+                                Inx <- rbounded(
+                                    n_method, 
+                                    inx[i, ], 
+                                    bounds$lower, 
+                                    bounds$upper, 
+                                    sd = sd, 
+                                    adjust = adjust
+                                )
+                                Inx[1, ] <- inx[i, ]
+
+                                return(Inx)
+                            }
+                        )
+                        inx <- do.call("rbind", inx)
+                    }
+                }                
+
+                # If none of the methods worked, we use the defaults of the 
+                # optimizer instead
+                if(is.null(inx)) {
+                    warning(
+                        "No valid initial conditions could be generated. ",
+                        "Using the default initial conditions of the optimizer instead."
+                    )
+                }
+
+            } else {
+                stop("Method for the creation of an initial condition not recognized.")
+            }
+
+            if(!is.null(inx)) {
+                # Whenever only a single initial condition is needed but multiple
+                # have been generated, we select only the initial condition for 
+                # which the objective function is minimized. This is also the 
+                # case for optimizers that can only take in a single initial
+                # condition (nloptr and optim).
+                single <- (n_initial == 1) || 
+                    (is.character(optimizer) && optimizer %in% c("nloptr", "optim"))
+
+                if(single) {
+                    sse <- sapply(
+                        seq_len(nrow(inx)), 
+                        function(i) obj(inx[i, ])
+                    )
+                    inx <- inx[which.min(sse)[1], ] |> 
+                        as.numeric()
+
+                } else {
+                    # Otherwise, only retain the requested number of initial 
+                    # conditions
+                    inx <- inx[seq_len(min(n_initial, nrow(inx))), , drop = FALSE]
+                }
+            }
+        }
+
+        # Population-based optimizers (DEoptim and custom ones) require the 
+        # population size NP to correspond to the number of initial conditions
+        if(is.matrix(inx) && !is.null(dots$NP) && !is.na(dots$NP) && (dots$NP != nrow(inx))) {
+            warning(
+                "Population size NP (", dots$NP, ") does not match the ",
+                "number of initial conditions (", nrow(inx), "). Using ", 
+                dots$NP, " instead."
+            )
+
+            inx <- inx[1:dots$NP, , drop = FALSE]
+        }
+
         # Perform the estimation procedure according to the optimizer chosen
         # by the user
         if(!is.character(optimizer) & is.function(optimizer)) {
+            # Pass on the initial conditions if the custom optimizer allows 
+            # for them
+            if(!is.null(inx) && "initial" %in% names(formals(optimizer))) {
+                dots$initial <- inx
+            }
+
             # Run the custom optimization
-            result <- optimizer(
-                obj, 
-                lower = bounds$lower, 
-                upper = bounds$upper,
-                ...
+            result <- do.call(
+                optimizer,
+                c(
+                    list(
+                        obj,
+                        lower = bounds$lower,
+                        upper = bounds$upper
+                    ),
+                    dots
+                )
             )
 
             # Extract those things we need
@@ -305,14 +555,19 @@ setMethod(
                 stop("The package \"DEoptim\" is required for the estimation but not installed.")
             }
 
+            # Use the initial conditions as the initial population, unless the
+            # user provided one through the control arguments. A single 
+            # initial condition is not used, as DEoptim requires a population.
+            if(is.matrix(inx) && is.null(dots$initialpop)) {
+                dots$initialpop <- inx
+            }
+
             # Run the optimization
             result <- DEoptim::DEoptim(
                 obj,
                 lower = bounds$lower,
                 upper = bounds$upper,
-                control = DEoptim.control(
-                    ...
-                )
+                control = do.call(DEoptim::DEoptim.control, dots)
             )
 
             # Extract those things we definitely need
@@ -325,12 +580,17 @@ setMethod(
                 stop("The package \"nloptr\" is required for the estimation but not installed.")
             }
 
-            # Define the initial condition
-            x0 <- runif(
-                length(bounds$lower),
-                min = bounds$lower, 
-                max = bounds$upper
-            )
+            # Define the initial condition: Either the best of the provided 
+            # initial conditions or a random draw within the bounds
+            if(!is.null(inx)) {
+                x0 <- inx
+            } else {
+                x0 <- runif(
+                    length(bounds$lower),
+                    min = bounds$lower, 
+                    max = bounds$upper
+                )
+            }
 
             # Run the optimization
             result <- nloptr::nloptr(
@@ -348,12 +608,17 @@ setMethod(
             objective <- result$objective
 
         } else if(optimizer == "optim") {
-            # Define the initial condition
-            x0 <- runif(
-                length(bounds$lower),
-                min = bounds$lower, 
-                max = bounds$upper
-            )
+            # Define the initial condition: Either the best of the provided 
+            # initial conditions or a random draw within the bounds
+            if(!is.null(inx)) {
+                x0 <- inx
+            } else {
+                x0 <- runif(
+                    length(bounds$lower),
+                    min = bounds$lower, 
+                    max = bounds$upper
+                )
+            }
 
             # Change the upper and lower bounds if necessary: Only L-BFGS-B 
             # allows for bounded estimation in optim. Change back to the 
