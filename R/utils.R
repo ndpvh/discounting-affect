@@ -2110,6 +2110,22 @@ setMethod(
 #' 
 #' @return Matrix of randomly generated values that respect the bounds
 #' 
+#' @examples 
+#' rbounded(
+#'   10,
+#'   seq(0, 1, 0.1), 
+#'   rep(0, 11), 
+#'   rep(1, 11)
+#' )
+#' 
+#' rbounded(
+#'   10,
+#'   seq(0, 1, 0.1), 
+#'   rep(0, 11), 
+#'   rep(1, 11), 
+#'   adjust = TRUE
+#' )
+#' 
 #' @rdname rbounded
 #' 
 #' @concept utility

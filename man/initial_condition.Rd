@@ -5,6 +5,7 @@
 \alias{initial_condition,exponential,dataset-method}
 \alias{initial_condition,quasi_hyperbolic,dataset-method}
 \alias{initial_condition,double_exponential,dataset-method}
+\alias{initial_condition,distributed_lag,dataset-method}
 \title{Define an initial condition for the estimation procedure}
 \usage{
 initial_condition(model, data, ...)
@@ -38,6 +39,8 @@ initial_condition(model, data, ...)
   upper = NULL,
   lags = 10
 )
+
+\S4method{initial_condition}{distributed_lag,dataset}(model, data, lower = NULL, upper = NULL, ...)
 }
 \arguments{
 \item{model}{Instance of the \code{\link[discounting]{model-class}}, 

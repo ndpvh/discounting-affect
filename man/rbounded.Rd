@@ -4,7 +4,7 @@
 \alias{rbounded}
 \title{Random draw from bounded distribution}
 \usage{
-rbounded(n, x, lower, upper, sd = 0.25)
+rbounded(n, x, lower, upper, sd = 0.25, adjust = FALSE)
 }
 \arguments{
 \item{n}{Integer denoting the number of values to generate}
@@ -16,6 +16,11 @@ the same order as \code{x}}
 
 \item{sd}{Numeric denoting the standard deviation to use in the real space 
 for the random generation of values. Defaults to \code{0.25}}
+
+\item{adjust}{Logical denoting whether to provide a lower bound to the real
+values. If set to \code{TRUE}, a lower and upper bound of -3 and 3 will be 
+established in the real space, ensuring that variation in the parameters even
+if values of \code{x} lie on the boundaries. Defaults to \code{FALSE}.}
 }
 \value{
 Matrix of randomly generated values that respect the bounds
@@ -29,5 +34,22 @@ particular standard deviation, and (c) transforming this back to the
 bounded space through the inverse probit transformation. In practice can be 
 useful for the definition of random variations in but yet informative initial 
 conditions for estimation with \code{DEoptim}.
+}
+\examples{
+rbounded(
+  10,
+  seq(0, 1, 0.1), 
+  rep(0, 11), 
+  rep(1, 11)
+)
+
+rbounded(
+  10,
+  seq(0, 1, 0.1), 
+  rep(0, 11), 
+  rep(1, 11), 
+  adjust = TRUE
+)
+
 }
 \concept{utility}
