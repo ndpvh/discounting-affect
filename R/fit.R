@@ -1560,6 +1560,49 @@ setMethod(
     }
 )
 
+#' @rdname initial_condition
+#' 
+#' @export 
+setMethod(
+    "initial_condition",
+    c("distributed_lag", "dataset"),
+    function(model, 
+             data,
+             lower = NULL,
+             upper = NULL, 
+             ...) {
+        
+        # Use the deterministic fit of the distributed lag as the initial 
+        # condition
+        fitobj <- fit(
+            model, 
+            data, 
+            deterministic_fit = TRUE,
+            lower = lower, 
+            upper = upper
+        )
+
+        # Extract the parameter values
+        parameters <- fitobj$parameters 
+        parameters <- parameters[!grepl("sigma", names(parameters), fixed = TRUE)] |> 
+            `names<-` (NULL)
+
+        # Ensure everything remains within bounds
+        bounds <- get_bounds(
+            model,
+            dynamics = "isotropic",
+            lower = lower,
+            upper = upper,
+            parameters_only = TRUE
+        )
+
+        parameters <- pmax(parameters, bounds$lower) |> 
+            pmin(bounds$upper)
+
+        return(parameters)
+    }
+)
+
 #' Check initial conditions
 #' 
 #' Helper function that allows for checking some things prior to creating the 

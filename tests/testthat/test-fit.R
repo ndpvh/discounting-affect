@@ -911,9 +911,6 @@ test_that(
                         # A numeric vector without missing values, of the same 
                         # length as the parameter vector used in the 
                         # optimization of `fit`
-                        if(any(is.na(tst))) {
-                            browser()
-                        }
                         expect_true(is.numeric(tst))
                         expect_false(any(is.na(tst)))
                         expect_length(
@@ -1152,5 +1149,66 @@ test_that(
         # exponential is quite difficult to get right due to all of its 
         # assumptions
         expect_true(abs(mean(tst - ref)) < 0.05)
+    }
+)
+
+test_that(
+    "Check whether initial_condition corresponds to the deterministic fit: Distributed lag",
+    {
+        set.seed(3)
+
+        for(d in 1:2) {
+            for(k in 1:3) {
+                for(lag in c(0, 1, 3)) {
+                    # Simulate data from a distributed lag model of which the 
+                    # parameters lie well within the bounds
+                    my_model <- distributed_lag(
+                        parameters = list(
+                            "alpha" = runif(d, -0.5, 0.5),
+                            "beta" = matrix(
+                                runif(d * k * (lag + 1), -1, 1), 
+                                nrow = d, 
+                                ncol = k * (lag + 1)
+                            )
+                        ),
+                        covariance = diag(d) * 0.1,
+                        lag = lag
+                    )
+                    data <- simulate(my_model, X = matrix(rnorm(300 * k), ncol = k))
+                    empty <- distributed_lag(d = d, k = k, lag = lag)
+
+                    # Compute the initial condition and the deterministic fit
+                    tst <- expect_no_warning(initial_condition(empty, data))
+                    fitobj <- fit(empty, data, deterministic_fit = TRUE)
+
+                    # Format: A numeric vector without missing values of the 
+                    # same length as the parameter vector used in the 
+                    # optimization of `fit`
+                    n_parameters <- count_parameters(empty, parameters_only = TRUE)
+
+                    expect_true(is.numeric(tst))
+                    expect_false(any(is.na(tst)))
+                    expect_length(tst, n_parameters)
+
+                    # The initial condition corresponds to the parameters of 
+                    # the deterministic fit
+                    ref <- fitobj$parameters[seq_len(n_parameters)] |> 
+                        `names<-` (NULL)
+                    expect_equal(tst, ref)
+
+                    # Equivalently, filling the model with the initial 
+                    # condition results in the model of the deterministic fit
+                    filled <- fill(empty, tst, parameters_only = TRUE)
+                    expect_equal(
+                        filled@parameters[["alpha"]], 
+                        fitobj$model@parameters[["alpha"]]
+                    )
+                    expect_equal(
+                        filled@parameters[["beta"]], 
+                        fitobj$model@parameters[["beta"]]
+                    )
+                }
+            }
+        }
     }
 )
