@@ -230,6 +230,8 @@ setMethod(
       # Copy the original dataset so its X, ordering, labels, and other
       # dataset information are retained. Replace only its responses.
       simulated_data <- data
+      # This realistic path clips responses, unlike a priori recovery(); the
+      # SSE refit treats the clipped values as ordinary observations.
       simulated_data@Y[] <- pmin(pmax(simulated@Y, 0), 1)
       simulated_data@Y[!observed] <- NA_real_
       
