@@ -62,9 +62,13 @@ importFrom(methods,
   new
 )
 importFrom(stats,
+  complete.cases,
   cor,
   cov,
+  pnorm,
+  qnorm,
   quantile,
+  rnorm,
   runif,
   sd,
   setNames,
