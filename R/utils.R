@@ -502,7 +502,7 @@ setMethod(
                     n, 
                     "parameters needed, but only",
                     length(parameters),
-                    "provided for an exponential model with",
+                    "provided for a model with",
                     dynamics,
                     "forgetting matrix",
                     ifelse(
@@ -522,7 +522,7 @@ setMethod(
                     n, 
                     "parameters needed, but",
                     length(parameters),
-                    "provided for an exponential model with",
+                    "provided for a model with",
                     dynamics,
                     "forgetting matrix",
                     ifelse(
